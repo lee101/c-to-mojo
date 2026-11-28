@@ -39,6 +39,7 @@ class E:
     is_bool: bool = False  # Mojo `Bool` standing in for a C int truth value
     lit: bool = False  # untyped numeric literal (adopts the type of its context)
     ctype: Optional[T.CType] = None
+    local_arr: bool = False  # (part of) a non-escaping local array held as a Mojo `Array`
 
     def par(self, min_prec: int) -> str:
         return self.text if self.prec >= min_prec else f"({self.text})"
@@ -172,6 +173,7 @@ class FieldInfo:
     ctype: T.CType
     bitfield: Optional[int] = None
     decl_id: str = ""
+    flexible: bool = False  # C99 flexible array member `T x[];`
 
 
 @dataclass
@@ -249,6 +251,7 @@ class Program:
         self.modules: dict = {}  # module -> list of FuncInfo
         self.layout = Layout(self)
         self.used_system_records: set = set()
+        self.fn_values: dict = {}  # globals slot -> (mojo fn name, module, thin fn type)
 
     def is_project_file(self, f: Optional[str]) -> bool:
         if not f:
@@ -276,11 +279,27 @@ def module_name_for(path: str, root: str) -> str:
 # ----------------------------------------------------------------------------- function lowering
 
 class LoopCtx:
-    def __init__(self, kind, inc_lines=None, cont_flag=None):
-        self.kind = kind  # 'loop' | 'switch'
+    """A construct `break` / `continue` / `goto` can leave.
+
+    kind: 'loop' (a C loop), 'switch' (a C switch) or 'goto' (a region wrapped in
+    `while True:` so a forward goto can be a `break`). `uses_loop` says whether it is a
+    real Mojo loop. `post` collects lines to emit right after the Mojo loop ends, used by
+    jumps that leave several Mojo loops at once (flag + `if flag: break` chains).
+    """
+
+    def __init__(self, kind, inc_lines=None, label_id=None, uses_loop=None):
+        self.kind = kind
         self.inc_lines = inc_lines or []
-        self.cont_flag = cont_flag  # for switch emulation: flag name used for `continue`
-        self.uses_loop = False  # switch: is it wrapped in `while True`
+        self.label_id = label_id
+        self.uses_loop = (kind != "switch") if uses_loop is None else uses_loop
+        self.post = []
+        self._post_keys = set()
+
+    def add_post(self, lines):
+        key = tuple(lines)
+        if key not in self._post_keys:
+            self._post_keys.add(key)
+            self.post += list(lines)
 
 
 class FuncLowerer:
@@ -302,6 +321,7 @@ class FuncLowerer:
         self.loops: list = []
         self.hoisted: list = []
         self.mutated: set = set()
+        self.predeclared: set = set()
         self.addr_taken: set = set()
         self.in_global_init = False
 
@@ -334,11 +354,18 @@ class FuncLowerer:
     def analyse(self, body: dict, params: list):
         """Find address-taken and mutated locals/params."""
         local_ids = set(p["id"] for p in params)
+        arrays = set()
         for n in walk(body):
             if n.get("kind") == "VarDecl":
                 local_ids.add(n["id"])
-                if self.env.is_array(_q(n)):
-                    self.slots[n["id"]] = "array"
+                if self.env.is_array(_q(n)) and n.get("storageClass") not in ("static", "extern"):
+                    arrays.add(n["id"])
+        escaping = self.escaping_arrays(body, arrays)
+        for n in walk(body):
+            if n.get("kind") == "CompoundLiteralExpr":
+                self.slots["__compound_literal__"] = "slot"  # needs a shadow-stack frame
+        for a in arrays:
+            self.slots[a] = "array" if a in escaping else "local_array"
         for n in walk(body):
             k = n.get("kind")
             if k == "UnaryOperator" and n.get("opcode") == "&":
@@ -362,6 +389,44 @@ class FuncLowerer:
         for d in self.addr_taken:
             if self.slots.get(d) != "array":
                 self.slots[d] = "slot"
+
+    def escaping_arrays(self, body, arrays) -> set:
+        """Local arrays whose address escapes: any array-to-pointer decay of the array (or of
+        one of its sub-arrays) that is not just the base of a subscript."""
+        esc = set()
+
+        def root(n):
+            n = strip_noops(n)
+            while n.get("kind") == "ArraySubscriptExpr":
+                b = strip_noops(_inner(n)[0])
+                if b.get("kind") == "ImplicitCastExpr" and b.get("castKind") == "ArrayToPointerDecay":
+                    n = strip_noops(_inner(b)[0])
+                else:
+                    return None
+            if n.get("kind") == "DeclRefExpr":
+                return n.get("referencedDecl", {}).get("id")
+            return None
+
+        def visit(n, parent):
+            k = n.get("kind")
+            if k == "ImplicitCastExpr" and n.get("castKind") == "ArrayToPointerDecay":
+                r = root(_inner(n)[0])
+                if r in arrays:
+                    ok = parent is not None and parent.get("kind") == "ArraySubscriptExpr" and _inner(parent)[0] is n
+                    if not ok:
+                        esc.add(r)
+            if k == "UnaryOperator" and n.get("opcode") == "&":
+                r = root(_inner(n)[0])
+                if r in arrays:
+                    esc.add(r)
+            if k == "UnaryExprOrTypeTraitExpr":
+                return
+            for c in _inner(n):
+                if isinstance(c, dict) and c:
+                    visit(c, n)
+
+        visit(body, None)
+        return esc
 
     def base_decl(self, n, through_index=False) -> Optional[str]:
         n = strip_noops(n)
@@ -402,15 +467,11 @@ class FuncLowerer:
         if isinstance(r, T.Enum):
             return "0"
         if isinstance(r, T.Pointer):
-            if self.env.is_func_pointer(r):
-                return "None"
             return f"{self.mt(t)}()"
         if isinstance(r, T.Record):
             return f"{self.mt(t)}()"
         if isinstance(r, T.Array):
             return f"{self.mt(t)}(fill={self.zero_of(r.elem)})"
-        if isinstance(r, T.Func):
-            return "None"
         raise Unsupported(f"zero value of {t}")
 
     # -- conversions
@@ -439,7 +500,7 @@ class FuncLowerer:
         t = e.ctype
         if t is not None and self.env.is_bool(t):
             return e.text
-        if t is not None and (self.env.is_pointer(t) and not self.env.is_func_pointer(t)):
+        if t is not None and self.env.is_pointer(t):
             return e.text
         if e.lit:
             return "True" if e.text not in ("0", "0.0") else "False"
@@ -461,8 +522,6 @@ class FuncLowerer:
         if kind == "ToVoid":
             return e
         if kind == "NullToPointer":
-            if env.is_func_pointer(dst):
-                return E(f"{md}(None)", P_POST, ctype=dst)
             return E(f"{md}()", P_POST, ctype=dst)
         if kind in ("IntegralToBoolean", "FloatingToBoolean", "PointerToBoolean", "MemberPointerToBoolean"):
             c = self.cond_e(e)
@@ -493,7 +552,11 @@ class FuncLowerer:
             if env.is_func_pointer(dst) or env.is_func_pointer(src):
                 if self.mt(src) == md:
                     return e
-                raise Unsupported("function pointer cast")
+                if env.is_func_pointer(dst) and env.is_func_pointer(src):
+                    return E(f"{e.par(P_POST)}.cast[{env.fn_sig(dst)}]()", P_POST, ctype=dst)
+                if env.is_func_pointer(src):
+                    return E(f"{md}(addr={e.par(P_POST)}.addr)", P_POST, ctype=dst)
+                return E(f"{md}(addr={e.par(P_POST)}.addr())", P_POST, ctype=dst)
             if env.is_pointer(dst) and env.is_pointer(src):
                 if self.mt(src) == md:
                     return E(e.text, e.prec, ctype=dst)
@@ -501,11 +564,11 @@ class FuncLowerer:
             raise Unsupported("non-pointer bitcast")
         if kind == "IntegralToPointer":
             if env.is_func_pointer(dst):
-                raise Unsupported("integer to function pointer cast")
+                return E(f"{md}(addr=Int({self.typed(e, src).text}))", P_POST, ctype=dst)
             return E(f"{md}(addr=Int({self.typed(e, src).text}))", P_POST, ctype=dst)
         if kind == "PointerToIntegral":
             if env.is_func_pointer(src):
-                raise Unsupported("function pointer to integer cast")
+                return E(f"{md}({e.par(P_POST)}.addr)", P_POST, ctype=dst)
             return E(f"{md}({e.par(P_POST)}.addr())", P_POST, ctype=dst)
         if kind in ("ArrayToPointerDecay", "FunctionToPointerDecay", "BuiltinFnToFnPtr"):
             return e
@@ -602,8 +665,31 @@ class FuncLowerer:
         if module != self.module:
             self.imports.add((module, name))
 
-    def func_ref(self, name: str) -> str:
+    def lookup_func(self, name: str):
         fi = self.prog.funcs.get((self.module, name)) or self.prog.funcs.get(name)
+        if fi is None:
+            # a static function referenced from generated code in another module (global initialisers)
+            cands = [f for k, f in self.prog.funcs.items() if isinstance(k, tuple) and k[1] == name]
+            pref = getattr(self, "pref_module", None)
+            cands.sort(key=lambda f: f.module != pref)
+            fi = cands[0] if cands else None
+        return fi
+
+    def fn_value(self, name: str, t) -> E:
+        """A C function used as a value. Mojo gives a function different addresses at
+        different use sites under -O3, while C code relies on identity (dispatch tables,
+        `f == sub`), so every such function gets one canonical `CFn` slot in the globals."""
+        mname = self.func_ref(name)
+        fi = self.lookup_func(name)
+        module = fi.module if fi is not None else "_extern"
+        sig = self.env.fn_sig(t)
+        slot = f"_fn_{mname}"
+        self.prog.fn_values[slot] = (mname, module, sig)
+        self.uses_globals = True
+        return E(f"_G[].{slot}", P_POST, ctype=t)
+
+    def func_ref(self, name: str) -> str:
+        fi = self.lookup_func(name)
         if fi is not None:
             self.import_name(fi.module, fi.mojo_name)
             return fi.mojo_name
@@ -630,12 +716,15 @@ class FuncLowerer:
         if kind == "ArrayToPointerDecay":
             return self.decay(sub, _q(n))
         if kind == "FunctionToPointerDecay":
+            d = strip_noops(sub)
+            if d.get("kind") == "DeclRefExpr" and d.get("referencedDecl", {}).get("kind") == "FunctionDecl":
+                return self.fn_value(d["referencedDecl"]["name"], _q(n))
             e = self.expr(sub)
             return E(f"{self.mt(_q(n))}({e.text})", P_POST, ctype=_q(n))
         if kind == "ToVoid":
             return self.expr(sub)
-        if kind == "LValueToRValue" and strip_noops(sub).get("kind") == "MemberExpr":
-            pass
+        if kind == "BitCast" and self.env.is_func_pointer(_q(n)) and self.is_null(sub):
+            return E(f"{self.mt(_q(n))}()", P_POST, ctype=_q(n))
         e = self.expr(sub)
         return self.convert(e, _q(sub), _q(n), kind)
 
@@ -648,6 +737,8 @@ class FuncLowerer:
             did = a.get("referencedDecl", {}).get("id")
             if did in self.names and self.slots.get(did) == "array":
                 return E(self.names[did], P_ATOM, ctype=ptr_t)
+            if did in self.names and self.slots.get(did) == "local_array":
+                return E(f"decay({self.names[did]})", P_POST, ctype=ptr_t)
             g = self.prog.global_by_id.get(did) or self.prog.globals.get(("ext", a.get("referencedDecl", {}).get("name")))
             if g is not None:
                 self.uses_globals = True
@@ -655,8 +746,21 @@ class FuncLowerer:
             if did in self.names:
                 # array-typed parameter would already be a pointer
                 return E(self.names[did], P_ATOM, ctype=ptr_t)
+        if a.get("kind") == "MemberExpr" and self.is_fam(a):
+            return E(self.expr(a).text, P_POST, ctype=ptr_t)  # accessor already returns a pointer
+        if a.get("kind") == "CompoundLiteralExpr":
+            r = self.env.resolve(_q(a))
+            if not isinstance(r, T.Array) or r.size is None:
+                raise Unsupported("compound literal of incomplete array type")
+            if self.in_global_init:
+                raise Unsupported("array compound literal in a global initialiser")
+            el = self.mt(r.elem)
+            v = self.init_value(_inner(a)[0], _q(a))
+            return E(f"c_fill[{el}, {r.size}](ss_alloc[{el}](_ss, {r.size}), {v.text})", P_POST, ctype=ptr_t)
         e = self.expr(arr)
         el = self.env.pointee_mojo(self.env.pointee(ptr_t))
+        if self.env.is_array(_q(arr)) and self.mt(self.env.pointee(_q(arr))) == el:
+            return E(f"decay({e.text})", P_POST, ctype=ptr_t)
         return E(f"addr_of({e.text}).cast[{el}]()", P_POST, ctype=ptr_t)
 
     def array_value_expr(self, n) -> Optional[E]:
@@ -665,9 +769,44 @@ class FuncLowerer:
         n = strip_noops(n)
         if n.get("kind") == "ImplicitCastExpr" and n.get("castKind") == "ArrayToPointerDecay":
             a = strip_noops(_inner(n)[0])
+            if a.get("kind") == "MemberExpr" and self.is_fam(a):
+                return None
             if a.get("kind") in ("MemberExpr", "ArraySubscriptExpr"):
                 return self.expr(a)
+            if a.get("kind") == "DeclRefExpr":
+                did = a.get("referencedDecl", {}).get("id")
+                if self.slots.get(did) == "local_array":
+                    return E(self.names[did], P_ATOM, ctype=_q(a), local_arr=True)
         return None
+
+    def member_field(self, member):
+        """(RecordInfo, FieldInfo) for a MemberExpr, matched by record type and field name
+        (decl ids differ between translation units)."""
+        base = _inner(member)[0]
+        bt = _q(base)
+        try:
+            rec_t = self.env.pointee(bt) if member.get("isArrow") else bt
+        except ValueError:
+            return None, None
+        rec = self.env.resolve(rec_t)
+        info = self.prog.records.get((rec.kind, rec.name)) if isinstance(rec, T.Record) else None
+        if info is None:
+            return None, None
+        name = member.get("name")
+        mid = member.get("referencedMemberDecl")
+        for f in info.fields:
+            if (name and f.name == name) or f.decl_id == mid:
+                return info, f
+        if not name:
+            # anonymous member: the n-th anonymous field
+            anon = [f for f in info.fields if f.name.startswith("_anon")]
+            if len(anon) == 1:
+                return info, anon[0]
+        return info, None
+
+    def is_fam(self, member) -> bool:
+        _, f = self.member_field(member)
+        return bool(f and f.flexible)
 
     def x_ArraySubscriptExpr(self, n):
         base, idx = _inner(n)
@@ -677,25 +816,25 @@ class FuncLowerer:
         av = self.array_value_expr(base)
         ie = self.typed(self.val(self.expr(idx)), _q(idx))
         if av is not None:
-            return E(f"{av.par(P_POST)}[{ie.text}]", P_POST, ctype=_q(n))
+            if av.local_arr:
+                # a non-escaping local array: a Mojo `Array` value, indexed in place (unchecked like C)
+                return E(f"{av.par(P_POST)}.unsafe_get({ie.text})", P_POST, ctype=_q(n), local_arr=True)
+            # C arrays are unchecked (and trailing `x[1]` arrays are routinely over-indexed)
+            return E(f"decay({av.text})[{ie.text}]", P_POST, ctype=_q(n))
         be = self.expr(base)
         return E(f"{be.par(P_POST)}[{ie.text}]", P_POST, ctype=_q(n))
 
     def x_MemberExpr(self, n):
         base = _inner(n)[0]
         be = self.expr(base)
-        mid = n.get("referencedMemberDecl")
-        fname = self.prog.field_names.get(mid) or ident(n.get("name") or "")
+        info, fld = self.member_field(n)
+        fname = fld.mojo_name if fld is not None else (self.prog.field_names.get(n.get("referencedMemberDecl")) or ident(n.get("name") or ""))
         if not fname:
             raise Unsupported("anonymous member access")
-        rec_t = self.env.pointee(_q(base)) if n.get("isArrow") else _q(base)
-        rec = self.env.resolve(rec_t)
-        info = self.prog.records.get((rec.kind, rec.name)) if isinstance(rec, T.Record) else None
-        if info is not None:
-            for f in info.fields:
-                if f.decl_id == mid and f.bitfield is not None:
-                    raise Unsupported("bit-field access")
-        acc = f"{fname}()" if (info is not None and info.kind == "union") else fname
+        if fld is not None and fld.bitfield is not None:
+            raise Unsupported("bit-field access")
+        fam = bool(fld and fld.flexible)
+        acc = f"{fname}()" if (info is not None and (info.kind == "union" or fam)) else fname
         if n.get("isArrow"):
             return E(f"{be.par(P_POST)}[].{acc}", P_POST, ctype=_q(n))
         return E(f"{be.par(P_POST)}.{acc}", P_POST, ctype=_q(n))
@@ -782,7 +921,7 @@ class FuncLowerer:
             rd = s.get("referencedDecl", {})
             did = rd.get("id")
             if rd.get("kind") == "FunctionDecl":
-                return E(f"{self.mt(t)}({self.func_ref(rd.get('name'))})", P_POST, ctype=t)
+                return self.fn_value(rd.get("name"), t)
             if did in self.names:
                 if self.slots.get(did) == "slot":
                     return E(self.names[did], P_ATOM, ctype=t)
@@ -803,7 +942,11 @@ class FuncLowerer:
                 ie = self.typed(self.val(self.expr(idx)), _q(idx))
                 return E(f"{be.par(P_ADD + 1)} + {ie.par(P_ADD + 1)}", P_ADD, ctype=t)
         if k == "CompoundLiteralExpr":
-            raise Unsupported("address of compound literal")
+            if self.in_global_init:
+                raise Unsupported("address of compound literal in a global initialiser")
+            v = self.x_CompoundLiteralExpr(s)
+            mt = self.mt(_q(s))
+            return E(f"c_box[{mt}](ss_alloc[{mt}](_ss, 1), {v.text})", P_POST, ctype=t)
         e = self.expr(sub)
         return E(f"addr_of({e.text})", P_POST, ctype=t)
 
@@ -843,9 +986,7 @@ class FuncLowerer:
                         return E(f"not {other.par(P_NOT)}", P_NOT, True, False, T.Builtin("int"))
                     if op == "!=":
                         return E(f"Bool({other.text})", P_POST, True, False, T.Builtin("int"))
-            if env.is_func_pointer(ta):
-                raise Unsupported("function pointer comparison")
-            if ae.lit and be.lit:
+            if ae.lit:
                 ae = self.typed(ae, ta)
             return E(f"{ae.par(P_CMP + 1)} {op} {be.par(P_CMP + 1)}", P_CMP, True, False, T.Builtin("int"))
         if ae.lit and be.lit:
@@ -943,7 +1084,7 @@ class FuncLowerer:
             b = self.builtin_call(direct, args, rt)
             if b is not None:
                 return b
-            fi = self.prog.funcs.get((self.module, direct)) or self.prog.funcs.get(direct)
+            fi = self.lookup_func(direct)
             if fi is None:
                 return self.extern_call(direct, args, rt)
             self.import_name(fi.module, fi.mojo_name)
@@ -958,14 +1099,15 @@ class FuncLowerer:
             return E(f"{fi.mojo_name}({', '.join(argt)})", P_POST, ctype=rt)
         fe = self.expr(callee)
         argt = [self.val(self.expr(a)).text for a in args]
-        return E(f"{fe.par(P_POST)}.value()({', '.join(argt)})", P_POST, ctype=rt)
+        return E(f"{fe.par(P_POST)}.get()({', '.join(argt)})", P_POST, ctype=rt)
 
     def ffi_arg(self, a) -> str:
         t = _q(a)
         e = self.typed(self.val(self.expr(a)), t)
         env = self.env
         if env.is_func_pointer(t):
-            raise Unsupported("function pointer passed to an external function")
+            self.note("function pointer passed to C code: relies on Mojo thin functions using the C calling convention")
+            return f"{e.par(P_POST)}.addr"
         if env.is_pointer(t) or env.is_array(t):
             return f"{e.par(P_POST)}.addr()"
         if env.is_record(t):
@@ -1078,6 +1220,9 @@ class FuncLowerer:
 
     def init_value(self, n, t) -> E:
         k = n.get("kind")
+        if k == "InitListExpr" and self.env.is_array(t) and len(init_items(n)) == 1 and strip_noops(init_items(n)[0]).get("kind") == "StringLiteral":
+            n = strip_noops(init_items(n)[0])
+            k = "StringLiteral"
         if k == "InitListExpr":
             return self.x_InitListExpr(n, t)
         if k == "ImplicitValueInitExpr":
@@ -1112,8 +1257,7 @@ class FuncLowerer:
         if n.get("kind") == "CompoundStmt":
             items = _inner(n)
             start = len(self.lines)
-            for s in items:
-                self.stmt(s)
+            self.stmt_list(items)
             if len(self.lines) == start:
                 self.emit("pass")
         else:
@@ -1137,8 +1281,105 @@ class FuncLowerer:
         pass
 
     def s_CompoundStmt(self, n):
-        for s in _inner(n):
-            self.stmt(s)
+        self.stmt_list(_inner(n))
+
+    # -- forward goto: wrap the statements before a label in a `while True:` region
+    def gotos_in(self, nodes):
+        out = set()
+        for n in nodes:
+            for m in walk(n):
+                if m.get("kind") == "GotoStmt":
+                    out.add(m.get("targetLabelDeclId"))
+        return out
+
+    def stmt_list(self, items):
+        labels = [(i, s) for i, s in enumerate(items) if s.get("kind") == "LabelStmt"]
+        if not labels:
+            for s in items:
+                self.stmt(s)
+            return
+        for k, lab in reversed(labels):
+            if lab.get("declId") in self.gotos_in(items[:k]):
+                break
+        else:
+            for s in items:
+                self.stmt(s)
+            return
+        region, rest = items[:k], items[k:]
+        if lab.get("declId") in self.gotos_in(rest):
+            raise Unsupported("backward goto")
+        # C declarations in the region stay visible after the label
+        for s in region:
+            if s.get("kind") == "DeclStmt":
+                for d in _inner(s):
+                    if d.get("kind") == "VarDecl" and d.get("storageClass") not in ("static", "extern") and d["id"] not in self.slots and d["id"] not in self.predeclared:
+                        name = self.fresh(d.get("name") or "v")
+                        self.names[d["id"]] = name
+                        self.var_types[d["id"]] = _q(d)
+                        self.predeclared.add(d["id"])
+                        self.emit(f"var {name}: {self.mt(_q(d))} = {self.zero_of(_q(d))}")
+        self.emit(f"while True:  # region before label `{lab.get('name')}`")
+        ctx = LoopCtx("goto", label_id=lab.get("declId"))
+        self.loops.append(ctx)
+        self.ind += 1
+        self.stmt_list(region)
+        self.emit("break")
+        self.ind -= 1
+        self.loops.pop()
+        self.emit_post(ctx)
+        self.stmt_list(rest)
+
+    def emit_post(self, ctx):
+        for l in ctx.post:
+            self.emit(l)
+
+    def jump(self, kind, label_id=None):
+        """Lower break / continue / goto, leaving as many Mojo loops as needed."""
+        crossing = []
+        target = None
+        for ctx in reversed(self.loops):
+            if kind == "break" and ctx.kind in ("loop", "switch"):
+                target = ctx
+                break
+            if kind == "continue" and ctx.kind == "loop":
+                target = ctx
+                break
+            if kind == "goto" and ctx.kind == "goto" and ctx.label_id == label_id:
+                target = ctx
+                break
+            if ctx.uses_loop:
+                crossing.append(ctx)
+        if target is None:
+            raise Unsupported(f"{kind} with no enclosing target" if kind != "goto" else "goto into a block or backward goto")
+        if kind == "break" and not target.uses_loop and not crossing:
+            raise Unsupported("internal: break in switch without loop")
+        if kind == "goto":
+            if not crossing:
+                self.emit("break")
+                return
+            flag = self.flag("goto")
+            self.emit(f"{flag} = True")
+            self.emit("break")
+            for c in crossing:
+                c.add_post([f"if {flag}:", "    break"])
+            target.add_post([f"{flag} = False"])
+            return
+        final = ["break"] if kind == "break" else list(target.inc_lines) + ["continue"]
+        if not crossing:
+            for l in final:
+                self.emit(l)
+            return
+        flag = self.flag(kind)
+        self.emit(f"{flag} = True")
+        self.emit("break")
+        for c in crossing[:-1]:
+            c.add_post([f"if {flag}:", "    break"])
+        crossing[-1].add_post([f"if {flag}:", f"    {flag} = False"] + ["    " + l for l in final])
+
+    def flag(self, kind):
+        name = self.tmp(kind)
+        self.hoisted.append(f"var {name} = False")
+        return name
 
     def s_DeclStmt(self, n):
         for d in _inner(n):
@@ -1154,6 +1395,11 @@ class FuncLowerer:
         did = d["id"]
         t = _q(d)
         sc = d.get("storageClass")
+        if did in self.predeclared:
+            init = _inner(d)[0] if (_inner(d) and d.get("init")) else None
+            if init is not None:
+                self.emit(f"{self.names[did]} = {self.init_value(init, t).text}")
+            return
         if sc == "static":
             g = self.prog.global_by_id.get(did)
             if g is None:
@@ -1166,16 +1412,25 @@ class FuncLowerer:
         self.var_types[did] = t
         init = _inner(d)[0] if (_inner(d) and d.get("init")) else None
         r = self.env.resolve(t)
+        if self.slots.get(did) == "local_array":
+            if not isinstance(r, T.Array) or r.size is None:
+                raise Unsupported("variable-length array")
+            if init is not None and init.get("kind") in ("InitListExpr", "StringLiteral"):
+                v = self.init_value(init, t)
+                self.emit(f"var {name}: {self.mt(t)} = {v.text}")
+            else:
+                self.emit(f"var {name} = {self.zero_of(t)}")
+            return
         if self.slots.get(did) == "array":
             if not isinstance(r, T.Array) or r.size is None:
                 raise Unsupported("variable-length array")
             el = self.mt(r.elem)
-            self.hoisted.append(f"var {name} = stack_slot[{el}, {r.size}]()")
+            self.hoisted.append(f"var {name} = ss_alloc[{el}](_ss, {r.size})")
             if init is not None:
                 self.array_init(name, r, init)
             return
         if self.slots.get(did) == "slot":
-            self.hoisted.append(f"var {name} = stack_slot[{self.mt(t)}]()")
+            self.hoisted.append(f"var {name} = ss_alloc[{self.mt(t)}](_ss, 1)")
             if init is not None:
                 v = self.init_value(init, t)
                 self.emit(f"{name}[] = {v.text}")
@@ -1189,12 +1444,16 @@ class FuncLowerer:
             self.emit(f"var {name}: {self.mt(t)} = {self.zero_of(t)}")
 
     def array_init(self, name: str, r: T.Array, init: dict):
+        if init.get("kind") == "InitListExpr" and len(init_items(init)) == 1 and strip_noops(init_items(init)[0]).get("kind") == "StringLiteral" and self.env.is_integer(r.elem):
+            init = strip_noops(init_items(init)[0])
         if init.get("kind") == "StringLiteral":
             b = c_string_bytes(init["value"])
             s = self.string_ptr(b)
             n = min(len(b) + 1, r.size)
             self.emit(f"mem_zero({name}, {r.size})")
-            self.emit(f"mem_copy({name}, {s.text}, {n})")
+            el = self.mt(r.elem)
+            src = s.text if el == "Int8" else f"{s.text}.cast[{el}]()"
+            self.emit(f"mem_copy({name}, {src}, {n})")
             return
         if init.get("kind") != "InitListExpr":
             raise Unsupported("array initialised from non-list")
@@ -1280,6 +1539,9 @@ class FuncLowerer:
         else:
             self.emit(f"_ = {e.text}")
 
+    def has_frame(self) -> bool:
+        return any(k in ("slot", "array") for k in self.slots.values())
+
     def s_ReturnStmt(self, n):
         inner = _inner(n)
         if inner:
@@ -1288,8 +1550,16 @@ class FuncLowerer:
             e = self.typed(self.val(e), rt)
             if self.env.is_bool(rt) and not e.is_bool:
                 e = E(self.cond(e), P_CMP, True)
-            self.emit(f"return {e.text}")
+            if self.has_frame():
+                r = self.tmp("ret")
+                self.emit(f"var {r}: {self.mt(rt)} = {e.text}")
+                self.emit("_ss[].top = _sp")
+                self.emit(f"return {r}")
+            else:
+                self.emit(f"return {e.text}")
         else:
+            if self.has_frame():
+                self.emit("_ss[].top = _sp")
             self.emit("return")
 
     def s_IfStmt(self, n):
@@ -1331,10 +1601,16 @@ class FuncLowerer:
             self.emit("pass")
         self.ind -= 1
         self.loops.pop()
+        self.emit_post(ctx)
 
     def s_DoStmt(self, n):
         body, cond = _inner(n)
         has_cont = self.has_continue(body)
+        c0 = strip_noops(cond)
+        if c0.get("kind") == "IntegerLiteral" and c0.get("value") == "0" and not has_cont and not self.has_break(body):
+            # `do { ... } while (0)` (statement macros): just the body
+            self.block(body) if body.get("kind") != "CompoundStmt" else self.stmt_list(_inner(body))
+            return
         ce = self.cond(self.expr(cond))
         if not has_cont:
             self.emit("while True:")
@@ -1343,12 +1619,14 @@ class FuncLowerer:
             first = self.tmp("first")
             self.emit(f"var {first} = True")
             self.emit(f"while {first} or ({ce}):")
-            self.loops.append(LoopCtx("loop"))
+            ctx = LoopCtx("loop")
+            self.loops.append(ctx)
             self.ind += 1
             self.emit(f"{first} = False")
             self.block(body)
             self.ind -= 1
             self.loops.pop()
+            self.emit_post(ctx)
 
     def has_continue(self, body) -> bool:
         def rec(m, depth):
@@ -1498,25 +1776,10 @@ class FuncLowerer:
         return True
 
     def s_BreakStmt(self, n):
-        ctx = self.loops[-1] if self.loops else None
-        if ctx is not None and ctx.kind == "switch" and not ctx.uses_loop:
-            raise Unsupported("internal: break in switch without loop")
-        self.emit("break")
+        self.jump("break")
 
     def s_ContinueStmt(self, n):
-        # find the innermost loop; switches in between need the flag
-        for ctx in reversed(self.loops):
-            if ctx.kind == "switch":
-                if ctx.uses_loop:
-                    self.emit(f"{ctx.cont_flag} = True")
-                    self.emit("break")
-                    return
-                continue
-            for line in ctx.inc_lines:
-                self.emit(line)
-            self.emit("continue")
-            return
-        raise Unsupported("continue outside loop")
+        self.jump("continue")
 
     def s_SwitchStmt(self, n):
         inner = _inner(n)
@@ -1595,14 +1858,9 @@ class FuncLowerer:
             return
         # general form: fallthrough and nested breaks via `while True` + flags
         ft = self.tmp("ft")
-        cont = self.tmp("cont")
-        uses_cont = self.has_continue(body)
         self.emit(f"var {ft} = False")
-        if uses_cont:
-            self.emit(f"var {cont} = False")
         self.emit("while True:")
-        ctx = LoopCtx("switch", cont_flag=cont)
-        ctx.uses_loop = True
+        ctx = LoopCtx("switch", uses_loop=True)
         self.loops.append(ctx)
         self.ind += 1
         for labels, st in segs:
@@ -1612,37 +1870,33 @@ class FuncLowerer:
             self.emit(f"if {ft} or {' or '.join(parts)}:")
             self.ind += 1
             self.emit(f"{ft} = True")
-            for s in st:
-                self.stmt(s)
+            self.stmt_list(st)
             self.ind -= 1
         self.emit("break")
         self.ind -= 1
         self.loops.pop()
-        if uses_cont:
-            self.emit(f"if {cont}:")
-            self.ind += 1
-            self.s_ContinueStmt({})
-            self.ind -= 1
+        self.emit_post(ctx)
 
     def switch_seg(self, st, strip_break):
         if strip_break and st and st[-1].get("kind") == "BreakStmt":
             st = st[:-1]
-        ctx = LoopCtx("switch")
+        ctx = LoopCtx("switch", uses_loop=False)
         self.loops.append(ctx)
         self.ind += 1
         start = len(self.lines)
-        for s in st:
-            self.stmt(s)
+        self.stmt_list(st)
         if len(self.lines) == start:
             self.emit("pass")
         self.ind -= 1
         self.loops.pop()
 
     def s_LabelStmt(self, n):
-        raise Unsupported("labels / goto")
+        # reached only when the label's region has been set up (or the label is unused)
+        for c in _inner(n):
+            self.stmt(c)
 
     def s_GotoStmt(self, n):
-        raise Unsupported("goto")
+        self.jump("goto", n.get("targetLabelDeclId"))
 
     def s_CaseStmt(self, n):
         raise Unsupported("case label outside switch body")

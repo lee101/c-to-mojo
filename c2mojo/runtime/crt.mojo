@@ -339,3 +339,132 @@ def todo(msg: StaticString):
 
 def todo_val[T: AnyType](msg: StaticString) -> T:
     abort(String("TODO(c-to-mojo): ", msg))
+
+
+@always_inline
+def decay[T: Copyable, n: Int](ref a: Array[T, n]) -> CPtr[T]:
+    """C array-to-pointer decay for an array stored inline (struct field, sub-array).
+
+    Indexing goes through the pointer, as in C: no bounds check, and trailing `x[1]`
+    "flexible" arrays may be indexed past their declared length.
+    """
+    return CPtr[Array[T, n]](Pointer(to=a)).cast[T]()
+
+
+# ----------------------------------------------------------------------------- shadow stack
+#
+# C locals whose address escapes (arrays passed to functions, `&x`) cannot live in Mojo
+# stack memory: in Mojo 1.2, stack memory written by a non-inlined callee through a
+# `Pointer[_, MutUntrackedOrigin]` is not seen by the caller at -O1 and above (see
+# docs/mojo-stack-escape-bug.md). They live on this heap-backed bump stack instead; each
+# translated function saves `top` on entry and restores it on every exit.
+
+from std.ffi import _Global
+
+
+struct CShadowStack(Movable):
+    var base: Int
+    var top: Int
+    var end: Int
+
+    def __init__(out self):
+        comptime size = 64 * 1024 * 1024  # reserved address space; pages commit on touch
+        self.base = external_call["malloc", Int](size)
+        if self.base == 0:
+            abort("c-to-mojo: cannot allocate the shadow stack")
+        self.top = self.base
+        self.end = self.base + size
+
+
+def _make_shadow_stack() -> CShadowStack:
+    return CShadowStack()
+
+
+comptime _SS = _Global["c2mojo_shadow_stack", _make_shadow_stack]
+
+
+@always_inline
+def shadow_stack() -> Pointer[CShadowStack, MutUntrackedOrigin]:
+    try:
+        return _SS.get_or_create_ptr()
+    except:
+        abort("c-to-mojo: shadow stack unavailable")
+
+
+@always_inline
+def ss_alloc[T: AnyType](ss: Pointer[CShadowStack, MutUntrackedOrigin], n: Int) -> CPtr[T]:
+    """Allocate `n` uninitialised `T` in the current C frame."""
+    comptime a = align_of[T]()
+    var p = (ss[].top + (a - 1)) & ~(a - 1)
+    var top = p + n * size_of[T]()
+    if top > ss[].end:
+        abort("c-to-mojo: shadow stack overflow (deep recursion with large local arrays?)")
+    ss[].top = top
+    return CPtr[T](addr=p)
+
+
+# ----------------------------------------------------------------------------- function pointers
+
+
+struct CFn[F: ImplicitlyCopyable & Deinitable](
+    TrivialRegisterPassable, ImplicitlyCopyable, Boolable, Equatable, Writable
+):
+    """A C function pointer: the raw code address, nullable and castable like in C
+    (`(void *)f`, `(int (*)(int))p`, `fp == NULL`), with C's 8-byte layout.
+    `F` is the Mojo thin function type it is called as (`get()`).
+    """
+
+    var addr: Int
+
+    @always_inline
+    def __init__(out self):
+        self.addr = 0
+
+    @always_inline
+    def __init__(out self, *, addr: Int):
+        self.addr = addr
+
+    @always_inline
+    @implicit
+    def __init__(out self, f: Self.F):
+        var tmp = f
+        self.addr = Pointer(to=tmp).unsafe_bitcast[Int]()[]
+
+    @always_inline
+    def get(self) -> Self.F:
+        var a = self.addr
+        return Pointer(to=a).unsafe_bitcast[Self.F]()[]
+
+    @always_inline
+    def cast[G: ImplicitlyCopyable & Deinitable](self) -> CFn[G]:
+        return CFn[G](addr=self.addr)
+
+    @always_inline
+    def __bool__(self) -> Bool:
+        return self.addr != 0
+
+    @always_inline
+    def __eq__(self, o: Self) -> Bool:
+        return self.addr == o.addr
+
+    @always_inline
+    def __ne__(self, o: Self) -> Bool:
+        return self.addr != o.addr
+
+    def write_to(self, mut writer: Some[Writer]):
+        writer.write("fn@0x", hex(self.addr))
+
+
+@always_inline
+def c_fill[T: Copyable & Deinitable, n: Int](p: CPtr[T], var vals: Array[T, n]) -> CPtr[T]:
+    """Storage for an array compound literal `(T[]){a, b}` whose address escapes."""
+    for i in range(n):
+        p.ptr().unsafe_offset(i).unsafe_write(copy=vals[i])
+    return p
+
+
+@always_inline
+def c_box[T: Copyable & Deinitable](p: CPtr[T], var v: T) -> CPtr[T]:
+    """Storage for `&(T){...}` (address of a compound literal)."""
+    p.ptr().unsafe_write(v^)
+    return p

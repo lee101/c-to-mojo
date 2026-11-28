@@ -20,7 +20,7 @@ RUNTIME_DIR = os.path.join(os.path.dirname(__file__), "runtime")
 CRT_NAMES = {"CPtr", "COpaque", "CVaList", "addr_of", "null", "c_str", "c_bytes", "stack_slot",
              "heap_zeroed", "mem_zero", "mem_copy", "c_div", "c_rem", "c_fmod", "to_int", "post_inc",
              "post_dec", "pre_inc", "pre_dec", "c_set", "extern_global", "make_argv", "argc", "c_exit",
-             "todo", "todo_val", "cg", "external_call", "size_of", "align_of", "abort", "global_constant",
+             "todo", "todo_val", "cg", "decay", "CFn", "c_fill", "c_box", "shadow_stack", "ss_alloc", "_ss", "_sp", "external_call", "size_of", "align_of", "abort", "global_constant",
              "Pointer", "MutUntrackedOrigin"}
 
 
@@ -100,7 +100,7 @@ class Translator:
         loc = n.get("loc", {})
         if "expansionLoc" in loc:
             loc = loc["expansionLoc"]
-        return f"anon_{loc.get('line')}_{loc.get('col')}"
+        return T.anon_key_for(loc.get("file"), loc.get("line"), loc.get("col"))
 
     def collect_typedef(self, n, f, line, system):
         name = n["name"]
@@ -161,6 +161,9 @@ class Translator:
                             bw = int(x["value"])
                             break
                 fi = FieldInfo(fname, ident(fname), T.parse(c["type"]["qualType"]), bw, c["id"])
+                ft = T.parse(c["type"]["qualType"])
+                if isinstance(ft, T.Array) and ft.size is None:
+                    fi.flexible = True
                 prog.field_names[c["id"]] = fi.mojo_name
                 fields.append(fi)
             elif c.get("kind") == "RecordDecl":
@@ -331,8 +334,11 @@ class Translator:
         # system records used by value / member access are translated, the rest are opaque
         used = set()
         for f, ast in self.asts.items():
-            for n in walk(ast):
-                f2, _, _ = loc_of(n)
+            for top in ast.get("inner", []):
+              tf, _, _ = loc_of(top)
+              if not tf or not prog.is_project_file(os.path.abspath(tf)):
+                  continue
+              for n in walk(top):
                 t = n.get("type", {}).get("qualType")
                 if t and n.get("kind") not in ("TypedefDecl",):
                     self.mark_by_value(T.parse(t), used)
@@ -413,7 +419,7 @@ class Translator:
                  "from std.ffi import external_call",
                  "from std.sys import size_of, align_of",
                  "from std.os import abort",
-                 "from std.memory import Pointer"]
+                 "from std.memory import Pointer, stack_allocation"]
         if types:
             lines.append(f"from {self.pkg}._types import *")
         lines += list(extra_imports)
@@ -463,7 +469,7 @@ class Translator:
             if p["id"] in slots:
                 arg = fl.fresh(pname + "_arg")
                 ps.append(f"{arg}: {mt}")
-                pre.append(f"var {nm} = stack_slot[{mt}]()")
+                pre.append(f"var {nm} = ss_alloc[{mt}](_ss, 1)")
                 pre.append(f"{nm}[] = {arg}")
             elif p["id"] in mutated:
                 ps.append(f"var {nm}: {mt}")
@@ -492,6 +498,10 @@ class Translator:
             sig, pre = self.signature(fi, fl, params, fl.mutated, {d for d, k in fl.slots.items() if k == "slot"})
             fl.ind = 1
             fl.block(body)
+            if fl.has_frame():
+                items = _inner(body)
+                if not items or items[-1].get("kind") != "ReturnStmt":
+                    fl.emit("_ss[].top = _sp")
             if isinstance(ft, T.Func) and not env.is_void(ft.ret):
                 items = _inner(body)
                 if not items or items[-1].get("kind") != "ReturnStmt":
@@ -510,6 +520,9 @@ class Translator:
                 lines.append(f"    # TODO(c-to-mojo): {note}")
             if fl.uses_globals:
                 lines.append("    var _G = cg()")
+            if fl.has_frame():
+                lines.append("    var _ss = shadow_stack()")
+                lines.append("    var _sp = _ss[].top")
             for h in fl.hoisted:
                 lines.append("    " + h)
             for p in pre:
@@ -617,8 +630,8 @@ class Translator:
                     mt = env.mojo(f.ctype)
                     lines.append("")
                     lines.append("    @always_inline")
-                    lines.append(f"    def {f.mojo_name}(ref self) -> ref[MutUntrackedOrigin] {mt}:")
-                    lines.append(f"        return addr_of(self._storage).cast[{mt}]()[]")
+                    lines.append(f"    def {f.mojo_name}(ref self) -> ref[self._storage] {mt}:")
+                    lines.append(f"        return Pointer(to=self._storage).unsafe_bitcast[{mt}]()[]")
                     lines.append("")
                     lines.append("    @staticmethod")
                     lines.append(f"    def from_{f.mojo_name}(v: {mt}) -> Self:")
@@ -638,6 +651,10 @@ class Translator:
                 lines.append("        self._empty = 0")
                 return "\n".join(lines), rec
             fl = FuncLowerer(self.prog, "_types", self.src)
+            fam = [f for f in info.fields if f.flexible]
+            info_fields = info.fields
+            info = RecordInfo(info.kind, info.key, info.mojo_name, [f for f in info.fields if not f.flexible],
+                              info.file, info.line, info.node, info.system)
             for f in info.fields:
                 lines.append(f"    var {f.mojo_name}: {env.mojo(f.ctype)}")
             lines.append("")
@@ -655,6 +672,14 @@ class Translator:
             for f in info.fields:
                 cp = ".copy()" if env.is_array(f.ctype) else ""
                 lines.append(f"        self.{f.mojo_name} = copy.{f.mojo_name}{cp}")
+            for f in fam:
+                el = env.mojo(env.resolve(f.ctype).elem)
+                off = self.prog.layout.field_offset(T.Record(info.kind, info.key), f.name)
+                lines.append("")
+                lines.append("    @always_inline")
+                lines.append(f"    def {f.mojo_name}(ref self) -> CPtr[{el}]:")
+                lines.append(f'        """Flexible array member: storage starts at byte offset {off}."""')
+                lines.append(f"        return (CPtr[Self](Pointer(to=self)).cast[UInt8]() + {off}).cast[{el}]()")
             return "\n".join(lines), rec
         except Unsupported as u:
             rec.status = "stubbed"
@@ -674,6 +699,7 @@ class Translator:
         fl.in_global_init = True
         fl.ind = 1
         for key, g in prog.globals.items():
+            fl.pref_module = g.module
             rec = ItemRecord("global", g.name if not g.func_static_of else f"{g.func_static_of}::{g.name}",
                              os.path.relpath(g.file, self.root), g.node.get("loc", {}).get("line") or 0, "translated")
             try:
@@ -715,6 +741,13 @@ class Translator:
                 init_lines.append(f"    # TODO(c-to-mojo): global {g.name}: {u.reason}")
             prog.items.append(rec)
         imports |= fl.imports
+        fn_init = []
+        for slot, (mname, module, sig) in sorted(prog.fn_values.items()):
+            fields.append((slot, f"CFn[{sig}]", f"CFn[{sig}]()"))
+            fn_init.append(f"    _G[].{slot} = CFn[{sig}]({mname})")
+            if module != "_globals":
+                imports.add((module, mname))
+        init_lines = fn_init + init_lines
         for mod, name in sorted(imports):
             if mod in ("_globals", "_types"):
                 continue

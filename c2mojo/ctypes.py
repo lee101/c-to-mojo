@@ -108,10 +108,17 @@ def _tokenize(s: str):
 
 def anon_key(text: str) -> str:
     """`(unnamed struct at /x/t.c:3:9)` -> `anon_3_9` (file dropped; collisions resolved by caller)."""
-    m = re.search(r":(\d+):(\d+)\)", text)
+    m = re.search(r"at (.*?):(\d+):(\d+)\)", text)
     if m:
-        return f"anon_{m.group(1)}_{m.group(2)}"
+        return anon_key_for(m.group(1), m.group(2), m.group(3))
     return "anon"
+
+
+def anon_key_for(path, line, col) -> str:
+    import os
+
+    base = re.sub(r"[^A-Za-z0-9]", "_", os.path.basename(path or "x"))
+    return f"anon_{base}_{line}_{col}"
 
 
 class _Parser:
@@ -461,7 +468,15 @@ class TypeEnv:
         ps = ", ".join(self.mojo(p) for p in f.params)
         rt = self.resolve(f.ret)
         ret = "" if (isinstance(rt, Builtin) and rt.name == "void") else f" -> {self.mojo(f.ret)}"
-        return f"Optional[def({ps}) thin{ret}]"
+        return f"CFn[def({ps}) thin{ret}]"
+
+    def fn_sig(self, t: CType) -> str:
+        """The bare Mojo thin function type of a function / function-pointer type."""
+        r = self.resolve(t)
+        if isinstance(r, Pointer):
+            r = self.resolve(r.to)
+        m = self.fn_type(r)
+        return m[len("CFn["):-1]
 
 
 KNOWN_SYSTEM_TYPEDEFS = {

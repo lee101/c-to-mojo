@@ -31,13 +31,13 @@ def mojo_errors(stderr):
     return lines
 
 
-def check_case(src, work, verbose=False, opt="-O1"):
+def check_case(src, work, verbose=False, opt=None):
     name = os.path.splitext(os.path.basename(src))[0]
     d = os.path.join(work, name)
     os.makedirs(d, exist_ok=True)
     srcs = [src] if os.path.isfile(src) else sorted(glob.glob(os.path.join(src, "*.c")))
     exe_c = os.path.join(d, "c.out")
-    rc, out, err = run(["clang", "-O1", "-w", "-o", exe_c] + srcs + ["-lm"])
+    rc, out, err = run(["clang", "-O1", "-ffp-contract=off", "-w", "-o", exe_c] + srcs + ["-lm"])
     if rc:
         return name, "C-BUILD", err[-500:]
     rc_c, out_c, _ = run([exe_c])
@@ -46,7 +46,7 @@ def check_case(src, work, verbose=False, opt="-O1"):
     tr = translate(srcs, out_dir, pkg=name)
     stubs = tr.summary["totals"].get("stubbed", 0)
     exe_m = os.path.join(d, "m.out")
-    rc, out, err = run([MOJO, "build", opt, "-I", out_dir, "-o", exe_m, os.path.join(out_dir, "main.mojo")], timeout=600)
+    rc, out, err = run([MOJO, "build"] + ([opt] if opt else []) + ["-I", out_dir, "-o", exe_m, os.path.join(out_dir, "main.mojo")], timeout=600)
     if rc:
         errs = mojo_errors(err)
         return name, "MOJO-BUILD", "\n".join(errs[:15]) if not verbose else err
