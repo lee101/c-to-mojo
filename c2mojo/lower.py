@@ -951,7 +951,12 @@ class FuncLowerer:
             if av.local_arr:
                 # a non-escaping local array: a Mojo `Array` value, indexed in place (unchecked like C)
                 return E(f"{av.par(P_POST)}.unsafe_get({ie.text})", P_POST, ctype=_q(n), local_arr=True)
-            # C arrays are unchecked (and trailing `x[1]` arrays are routinely over-indexed)
+            # trailing `x[1]` arrays are routinely over-indexed in C: go through a pointer;
+            # longer field arrays use unchecked in-place indexing (decay() of a temporary's
+            # array miscompiles at -O3, found by cpp-to-mojo)
+            r = self.env.resolve(_q(strip_noops(_inner(strip_noops(base))[0])) or T.Builtin("int"))
+            if isinstance(r, T.Array) and r.size is not None and r.size > 1:
+                return E(f"{av.par(P_POST)}.unsafe_get({ie.text})", P_POST, ctype=_q(n))
             return E(f"decay({av.text})[{ie.text}]", P_POST, ctype=_q(n))
         be = self.expr(base)
         return E(f"{be.par(P_POST)}[{ie.text}]", P_POST, ctype=_q(n))

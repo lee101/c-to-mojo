@@ -183,7 +183,10 @@ patch-then-teach cycle.
 * No VLAs, no computed `goto` (`&&label`), no `_Generic`, no
   GNU statement expressions, no wide string literals, no `long double` beyond `double`.
 * Function pointers passed *to* C code (`qsort` comparators) rely on Mojo thin functions using the C calling
-  convention.
+  convention. Calls through function pointers that pass structs by value can be miscompiled by Mojo 1.2 at `-O3`
+  (see docs/mojo-stack-escape-bug.md).
+* Extension hooks for other front ends (used by cpp-to-mojo): `Translator.lowerer_class`, `Translator.module_name()`,
+  `Translator.extra_global_fields()/extra_global_init()`, `ctypes.use_parser()`.
 * Globals cost a registry lookup (about 10 ns) on entry to each function that uses them. Hot small functions that
   touch globals are the main remaining performance gap; this is an `optimize` target.
 * Single-threaded semantics for globals and the shadow stack (one per process).

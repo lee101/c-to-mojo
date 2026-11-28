@@ -302,7 +302,21 @@ def _canon_builtin(words: list) -> str:
 _cache: dict = {}
 
 
+_parser_hook = None
+
+
+def use_parser(fn):
+    """Install a different type-string parser (e.g. one that understands C++ types);
+    pass None to restore the C parser. Returns the previous hook."""
+    global _parser_hook
+    prev, _parser_hook = _parser_hook, fn
+    _cache.clear()
+    return prev
+
+
 def parse(s: str) -> CType:
+    if _parser_hook is not None:
+        return _parser_hook(s)
     t = _cache.get(s)
     if t is None:
         try:

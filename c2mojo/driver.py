@@ -25,6 +25,8 @@ CRT_NAMES = {"CPtr", "COpaque", "CVaList", "addr_of", "null", "c_str", "c_bytes"
 
 
 class Translator:
+    lowerer_class = FuncLowerer  # subclasses (cpp-to-mojo) can swap the function lowerer
+
     def __init__(self, files, root, pkg, include_dirs=(), defines=(), extra_args=(), lang="c", std=None,
                  optimize_hints=False):
         self.files = [os.path.abspath(f) for f in files]
@@ -61,9 +63,13 @@ class Translator:
             self.collect(f, ast)
         self.finish_collection()
 
+    def module_name(self, path):
+        """Mojo module name for a source file (override to change the layout)."""
+        return module_name_for(path, self.root)
+
     def module_for(self, path):
         if path not in self.module_of_file:
-            self.module_of_file[path] = module_name_for(path, self.root)
+            self.module_of_file[path] = self.module_name(path)
         return self.module_of_file[path]
 
     def collect(self, tu_file, ast):
@@ -638,7 +644,7 @@ class Translator:
         node = fi.node
         params = [c for c in _inner(node) if c.get("kind") == "ParmVarDecl"]
         body = next(c for c in _inner(node) if c.get("kind") == "CompoundStmt")
-        fl = FuncLowerer(prog, module, self.src)
+        fl = self.lowerer_class(prog, module, self.src)
         fl.func_name = fi.name
         ft = env.resolve(fi.ctype)
         fl.ret_type = ft.ret if isinstance(ft, T.Func) else T.Builtin("void")
@@ -714,7 +720,7 @@ class Translator:
         node = fi.node
         params = [c for c in _inner(node) if c.get("kind") == "ParmVarDecl"]
         body = next(c for c in _inner(node) if c.get("kind") == "CompoundStmt")
-        fl = FuncLowerer(prog, module, self.src)
+        fl = self.lowerer_class(prog, module, self.src)
         fl.func_name = fi.name
         fl.flat = True
         ft = env.resolve(fi.ctype)
@@ -753,7 +759,7 @@ class Translator:
         src = self.src.snippet(fi.node, fi.file)
         lines = [f"# TODO(c-to-mojo): stubbed `{fi.name}`: {reason}", "# --- original C ---"]
         lines += ["# " + l for l in src.splitlines()]
-        fl = FuncLowerer(self.prog, module, self.src)
+        fl = self.lowerer_class(self.prog, module, self.src)
         self.stub_lowerer = fl
         try:
             params = [c for c in _inner(fi.node) if c.get("kind") == "ParmVarDecl"]
@@ -858,7 +864,7 @@ class Translator:
                 lines.append("    def __init__(out self):")
                 lines.append("        self._empty = 0")
                 return "\n".join(lines), rec
-            fl = FuncLowerer(self.prog, "_types", self.src)
+            fl = self.lowerer_class(self.prog, "_types", self.src)
             fam = [f for f in info.fields if f.flexible]
             info_fields = info.fields
             info = RecordInfo(info.kind, info.key, info.mojo_name, [f for f in info.fields if not f.flexible],
@@ -941,6 +947,14 @@ class Translator:
         L.append("        return s^")
         return "\n".join(L)
 
+    def extra_global_fields(self):
+        """Hook: extra (name, mojo type, zero value) fields for CGlobals (e.g. C++ vtables)."""
+        return []
+
+    def extra_global_init(self):
+        """Hook: extra lines (indented 4) appended to _init_globals(_G)."""
+        return []
+
     def emit_globals(self):
         prog = self.prog
         env = prog.env
@@ -950,7 +964,7 @@ class Translator:
         fields = []
         init_lines = []
         imports = set()
-        fl = FuncLowerer(prog, "_globals", self.src)
+        fl = self.lowerer_class(prog, "_globals", self.src)
         fl.in_global_init = True
         fl.ind = 1
         for key, g in prog.globals.items():
@@ -1010,6 +1024,8 @@ class Translator:
             if module != "_globals":
                 imports.add((module, mname))
         init_lines = fn_init + init_lines
+        fields += list(self.extra_global_fields())
+        init_lines += list(self.extra_global_init())
         for mod, name in sorted(imports):
             if mod in ("_globals", "_types"):
                 continue
@@ -1060,7 +1076,7 @@ class Translator:
         for name in sorted(prog.used_externs):
             decl = prog.used_externs[name]
             ft = env.resolve(T.parse(decl["type"]["qualType"]))
-            fl = FuncLowerer(prog, "_extern", self.src)
+            fl = self.lowerer_class(prog, "_extern", self.src)
             try:
                 ps, args = [], []
                 for i, pt in enumerate(ft.params):

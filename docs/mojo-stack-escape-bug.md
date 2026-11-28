@@ -32,3 +32,12 @@ call are folded to the slot's previous (uninitialised) contents.
 **c-to-mojo's response:** address-escaping C locals are placed on a heap-backed shadow stack
 (`crt.ss_alloc`), and local arrays that never escape become Mojo `Array` values indexed in
 place. Both are correct at every optimisation level.
+
+## Related Mojo 1.2 miscompiles found by cpp-to-mojo
+
+* Calling through a function pointer (`CFn.get()(...)`) loses writes to `mut` arguments at `-O3`, and struct
+  arguments built as temporaries arrive as garbage. cpp-to-mojo's vtable dispatch only passes scalars and
+  pointers and copies struct arguments to the shadow stack. In c-to-mojo, C function pointers that take structs
+  by value are rare. They are not marshalled yet, so treat them as a known gap.
+* `decay(arr)[i]` on an inline array that belongs to a temporary reads garbage at `-O3`. Field arrays longer
+  than 1 are now indexed with `Array.unsafe_get`; trailing `[1]` "flexible" arrays keep the pointer path.
