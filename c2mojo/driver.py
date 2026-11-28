@@ -20,7 +20,7 @@ RUNTIME_DIR = os.path.join(os.path.dirname(__file__), "runtime")
 CRT_NAMES = {"CPtr", "COpaque", "CVaList", "addr_of", "null", "c_str", "c_bytes", "stack_slot",
              "heap_zeroed", "mem_zero", "mem_copy", "c_div", "c_rem", "c_fmod", "to_int", "post_inc",
              "post_dec", "pre_inc", "pre_dec", "c_set", "extern_global", "make_argv", "argc", "c_exit",
-             "todo", "todo_val", "cg", "decay", "CFn", "c_fill", "c_box", "shadow_stack", "ss_alloc", "_ss", "_sp", "external_call", "size_of", "align_of", "abort", "global_constant",
+             "todo", "todo_val", "cg", "decay", "CFn", "c_fill", "c_box", "c_seq", "_st", "crt_memcpy", "crt_memmove", "crt_memset", "crt_memcpy_into", "crt_memcpy_from", "const_table", "crt_memcpy_into_at", "crt_memcpy_from_at", "crt_memmove_within", "crt_memset_into", "shadow_stack", "ss_alloc", "_ss", "_sp", "external_call", "size_of", "align_of", "abort", "global_constant",
              "Pointer", "MutUntrackedOrigin"}
 
 
@@ -86,6 +86,11 @@ class Translator:
                 f, line, _ = loc_of(n)
                 f = os.path.abspath(f) if f else tu_file
                 self.collect_enum(n, f, line, not prog.is_project_file(f))
+            elif n.get("kind") == "TypedefDecl" and n.get("name") not in prog.env.typedefs:
+                # block-scope typedefs (`typedef struct { char c; T t; } t_a;` inside a function)
+                f, line, _ = loc_of(n)
+                f = os.path.abspath(f) if f else tu_file
+                self.collect_typedef(n, f, line, not prog.is_project_file(f))
             elif n.get("kind") == "UnaryOperator" and n.get("opcode") == "&":
                 sub = _inner(n)[0]
                 while sub.get("kind") in ("ParenExpr", "MemberExpr", "ArraySubscriptExpr", "ImplicitCastExpr") and _inner(sub):
@@ -331,6 +336,20 @@ class Translator:
                 if all(m.get("kind") not in ("DeclRefExpr", "CallExpr", "StringLiteral") or
                        m.get("referencedDecl", {}).get("kind") == "EnumConstantDecl" for m in walk(_inner(g.node)[0])):
                     g.is_const_scalar = True
+        self.find_ref_params()
+        # `static const T table[] = {constants}` becomes read-only static data
+        for g in prog.globals.values():
+            t = prog.env.resolve(g.ctype)
+            if isinstance(t, T.Array) and g.node.get("init") and _inner(g.node) and g.node["id"] not in self.addr_taken_globals:
+                el = prog.env.resolve(t.elem)
+                const_el = getattr(t.elem, "const", False) or getattr(el, "const", False) or g.ctype.const
+                if const_el and (prog.env.is_integer(el) or prog.env.is_float(el)) and \
+                        _inner(g.node)[0].get("kind") == "InitListExpr" and \
+                        all(m.get("kind") not in ("DeclRefExpr", "CallExpr", "StringLiteral", "UnaryOperator") or
+                            m.get("referencedDecl", {}).get("kind") == "EnumConstantDecl" or
+                            (m.get("kind") == "UnaryOperator" and m.get("opcode") in ("-", "~", "+"))
+                            for m in walk(_inner(g.node)[0])):
+                    g.is_const_table = True
         # system records used by value / member access are translated, the rest are opaque
         used = set()
         for f, ast in self.asts.items():
@@ -372,6 +391,80 @@ class Translator:
         reserved |= {ident(c) for c in prog.enum_consts}
         reserved |= {"_G", "cg"}
 
+    def find_ref_params(self):
+        """Pointer parameters of static functions that are only ever dereferenced become Mojo
+        `mut` reference parameters (an out-parameter `T *p` -> `mut p: T`). Callers then pass
+        the variable itself, so it needs no memory slot and the compiler tracks the write."""
+        prog = self.prog
+        env = prog.env
+        used_as_value = set()
+        for ast in self.asts.values():
+            def visit(n, parent):
+                if n.get("kind") == "ImplicitCastExpr" and n.get("castKind") == "FunctionToPointerDecay":
+                    is_callee = parent is not None and parent.get("kind") == "CallExpr" and _inner(parent)[0] is n
+                    if not is_callee:
+                        d = _inner(n)[0]
+                        while d.get("kind") == "ParenExpr":
+                            d = _inner(d)[0]
+                        used_as_value.add(d.get("referencedDecl", {}).get("name"))
+                if n.get("kind") == "UnaryOperator" and n.get("opcode") == "&":
+                    d = _inner(n)[0]
+                    if d.get("kind") == "DeclRefExpr" and d.get("referencedDecl", {}).get("kind") == "FunctionDecl":
+                        used_as_value.add(d["referencedDecl"].get("name"))
+                for c in _inner(n):
+                    if isinstance(c, dict) and c:
+                        visit(c, n)
+            visit(ast, None)
+        for key, fi in prog.funcs.items():
+            if not fi.static or fi.name in used_as_value:
+                continue
+            params = [c for c in _inner(fi.node) if c.get("kind") == "ParmVarDecl"]
+            body = next((c for c in _inner(fi.node) if c.get("kind") == "CompoundStmt"), None)
+            if body is None:
+                continue
+            refs = set()
+            for i, p in enumerate(params):
+                pt = T.parse(p["type"]["qualType"])
+                if not env.is_pointer(pt) or env.is_func_pointer(pt) or env.is_void(env.pointee(pt)):
+                    continue
+                pointee = env.resolve(env.pointee(pt))
+                if isinstance(pointee, (T.Array, T.Func)):
+                    continue
+                if self.deref_only(body, p["id"]):
+                    refs.add(i)
+            if refs:
+                fi.ref_params = refs
+
+    @staticmethod
+    def deref_only(body, pid) -> bool:
+        ok = [True, False]  # all uses are derefs; at least one use
+
+        def visit(n, chain):
+            if n.get("kind") == "DeclRefExpr" and n.get("referencedDecl", {}).get("id") == pid:
+                ok[1] = True
+                # climb through rvalue casts / parens
+                i = len(chain) - 1
+                while i >= 0 and (chain[i].get("kind") == "ParenExpr" or
+                                  (chain[i].get("kind") == "ImplicitCastExpr" and chain[i].get("castKind") in ("LValueToRValue", "NoOp"))):
+                    i -= 1
+                parent = chain[i] if i >= 0 else None
+                good = parent is not None and (
+                    (parent.get("kind") == "UnaryOperator" and parent.get("opcode") == "*") or
+                    (parent.get("kind") == "MemberExpr" and parent.get("isArrow")))
+                if good and i - 1 >= 0:
+                    gp = chain[i - 1]
+                    if gp.get("kind") == "UnaryOperator" and gp.get("opcode") == "&":
+                        good = False  # &*p needs the pointer itself
+                if not good:
+                    ok[0] = False
+                return
+            for c in _inner(n):
+                if isinstance(c, dict) and c:
+                    visit(c, chain + [n])
+
+        visit(body, [])
+        return ok[0] and ok[1]
+
     def mark_by_value(self, t, used):
         env = self.prog.env
         t = env.resolve(t)
@@ -397,7 +490,12 @@ class Translator:
                  "_extern.mojo": extern_text}
         for m, txt in module_texts.items():
             files[m + ".mojo"] = txt
+        # `from x import *` skips names that start with `_` (common in C): import them explicitly
+        defined = set(re.findall(r"^(?:comptime|struct) (_[A-Za-z0-9_]*)", types_text, re.M))
         for name, txt in files.items():
+            used = sorted(n for n in defined if re.search(r"\b" + re.escape(n) + r"\b", txt)) if name != "_types.mojo" else []
+            line = f"from {self.pkg}._types import {', '.join(used)}" if used else ""
+            txt = txt.replace("#__C2MOJO_UNDERSCORE_IMPORTS__\n", line + "\n" if line else "")
             with open(os.path.join(pkg_dir, name), "w") as fh:
                 fh.write(txt)
         main = prog.funcs.get("main")
@@ -422,6 +520,7 @@ class Translator:
                  "from std.memory import Pointer, stack_allocation"]
         if types:
             lines.append(f"from {self.pkg}._types import *")
+            lines.append("#__C2MOJO_UNDERSCORE_IMPORTS__")
         lines += list(extra_imports)
         return lines
 
@@ -466,6 +565,10 @@ class Translator:
             mt = env.mojo(pt)
             if env.is_array(pt):
                 mt = f"CPtr[{env.mojo(env.pointee(pt))}]"
+            if i in getattr(fi, "ref_params", ()):
+                fl.ref_params.add(p["id"])
+                ps.append(f"mut {nm}: {env.mojo(env.pointee(pt))}")
+                continue
             if p["id"] in slots:
                 arg = fl.fresh(pname + "_arg")
                 ps.append(f"{arg}: {mt}")
@@ -513,6 +616,10 @@ class Translator:
                         except Unsupported:
                             fl.emit(f'return todo_val[{env.mojo(ft.ret)}]("fell off the end of {fi.name}")')
             lines = [sig]
+            if any(c.get("kind") == "AlwaysInlineAttr" for c in _inner(node)):
+                lines.insert(0, "@always_inline")
+            elif any(c.get("kind") == "NoInlineAttr" for c in _inner(node)):
+                lines.insert(0, "@no_inline")
             doc = self.doc_comment(fi)
             if doc:
                 lines.append(doc)
@@ -533,6 +640,14 @@ class Translator:
                 rec.reasons = list(fl.notes)
             return "\n".join(lines), rec, fl
         except Unsupported as u:
+            if u.reason in ("backward goto", "goto into a block or backward goto") and not getattr(self, "_in_flat", False):
+                self._in_flat = True
+                try:
+                    return self.emit_function_flat(fi, module, rec)
+                except Unsupported as u2:
+                    u = u2
+                finally:
+                    self._in_flat = False
             rec.status = "stubbed"
             rec.reasons = [u.reason]
             return self.stub(fi, u.reason, module), rec, self.stub_lowerer
@@ -542,6 +657,46 @@ class Translator:
             if os.environ.get("C2MOJO_DEBUG"):
                 traceback.print_exc()
             return self.stub(fi, rec.reasons[0], module), rec, self.stub_lowerer
+
+    def emit_function_flat(self, fi, module, rec):
+        """Lower a function with unstructured gotos as a state machine (c2mojo/flat.py)."""
+        from .flat import FlatLowerer
+
+        prog = self.prog
+        env = prog.env
+        node = fi.node
+        params = [c for c in _inner(node) if c.get("kind") == "ParmVarDecl"]
+        body = next(c for c in _inner(node) if c.get("kind") == "CompoundStmt")
+        fl = FuncLowerer(prog, module, self.src)
+        fl.func_name = fi.name
+        fl.flat = True
+        ft = env.resolve(fi.ctype)
+        fl.ret_type = ft.ret if isinstance(ft, T.Func) else T.Builtin("void")
+        fl.analyse(body, params)
+        sig, pre = self.signature(fi, fl, params, fl.mutated, {d for d, k in fl.slots.items() if k == "slot"})
+        flat = FlatLowerer(fl)
+        body_lines = flat.lower_body(body)
+        lines = [sig, "    # NOTE(c-to-mojo): unstructured gotos; lowered as a state machine over basic blocks"]
+        if any(c.get("kind") == "AlwaysInlineAttr" for c in _inner(node)):
+            lines.insert(0, "@always_inline")
+        if fl.uses_globals:
+            lines.append("    var _G = cg()")
+        if fl.has_frame():
+            lines.append("    var _ss = shadow_stack()")
+            lines.append("    var _sp = _ss[].top")
+        for h in fl.hoisted:
+            lines.append("    " + h)
+        for p in pre:
+            lines.append("    " + p)
+        for d in fl.flat_predecl:
+            lines.append("    " + d)
+        lines += ["    " + l for l in body_lines]
+        if not env.is_void(fl.ret_type):
+            lines.append(f'    return todo_val[{env.mojo(fl.ret_type)}]("unreachable")')
+        rec.status = "partial" if fl.notes else "translated"
+        rec.reasons = list(fl.notes) + ["lowered as a state machine (unstructured goto)"]
+        rec.status = "partial"
+        return "\n".join(lines), rec, fl
 
     def doc_comment(self, fi):
         return None
@@ -573,15 +728,23 @@ class Translator:
         env = prog.env
         out = self.header(types=False)
         out += ["", ""]
+        self._emitted_consts = set()
         for key, f, line, system in prog.enum_order:
-            if system:
-                continue
             consts = prog.enums[key]
+            if system:
+                for c, v in consts:
+                    if c in prog.used_enum_consts and c not in self._emitted_consts:
+                        self._emitted_consts.add(c)
+                        out.append(f"comptime {ident(c)}: Int32 = {v}  # from a system header")
+                continue
             ut = env.enum_underlying.get(key, "Int32")
             out.append(f"# enum {key}  ({os.path.relpath(f, self.root)}:{line})")
             if key in env.project_enums:
                 out.append(f"comptime {ident(key)} = {ut}")
             for c, v in consts:
+                if c in self._emitted_consts:
+                    continue
+                self._emitted_consts.add(c)
                 out.append(f"comptime {ident(c)}: Int32 = {v}")
             out.append("")
         for name in prog.typedef_order:
@@ -708,6 +871,13 @@ class Translator:
                 if g.is_const_scalar:
                     v = fl.typed(fl.val(fl.init_value(init, t)), t)
                     consts.append(f"comptime {g.field}: {env.mojo(t)} = {v.text}")
+                    prog.items.append(rec)
+                    continue
+                if g.is_const_table:
+                    r = env.resolve(t)
+                    n = r.size if r.size is not None else len(_inner(init) if not init.get("array_filler") else init["array_filler"][1:])
+                    v = fl.init_value(init, T.Array(r.elem, n))
+                    consts.append(f"comptime {g.field}: Array[{env.mojo(r.elem)}, {n}] = {v.text}")
                     prog.items.append(rec)
                     continue
                 r = env.resolve(t)

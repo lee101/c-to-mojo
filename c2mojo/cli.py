@@ -16,6 +16,7 @@ def main(argv=None):
     ap.add_argument("-D", dest="defines", action="append", default=[], help="preprocessor define")
     ap.add_argument("--std", default=None, help="C standard (default gnu11)")
     ap.add_argument("--exclude", action="append", default=[], help="glob of files to skip")
+    ap.add_argument("--patches", help="directory of agent-made .patch files to re-apply to the output")
     args = ap.parse_args(argv)
     files = []
     for inp in args.inputs:
@@ -30,6 +31,11 @@ def main(argv=None):
         return 2
     tr = translate(files, args.out, root=args.root, pkg=args.pkg, include_dirs=args.includes,
                    defines=args.defines, std=args.std)
+    if args.patches:
+        import subprocess
+        for p in sorted(glob.glob(os.path.join(args.patches, "*.patch"))):
+            r = subprocess.run(["patch", "-p1", "-s", "-N", "-d", args.out, "-i", p], capture_output=True, text=True)
+            print(("applied " if r.returncode == 0 else "FAILED  ") + os.path.basename(p))
     s = tr.summary
     t = s["totals"]
     print(f"{s['package']}: {sum(t.values())} items, translated {t.get('translated', 0)}, partial {t.get('partial', 0)}, "

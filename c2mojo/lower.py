@@ -85,6 +85,12 @@ def strip_noops(n):
         return n
 
 
+def strip_casts(n):
+    while n.get("kind") in ("ParenExpr", "ImplicitCastExpr", "CStyleCastExpr") and _inner(n):
+        n = _inner(n)[0]
+    return n
+
+
 def walk(n):
     yield n
     for c in _inner(n):
@@ -202,6 +208,7 @@ class FuncInfo:
     ctype: T.CType
     system: bool = False
     inline: bool = False
+    ref_params: set = field(default_factory=set)  # indexes of `T *p` params lowered to `mut p: T`
 
 
 @dataclass
@@ -214,6 +221,7 @@ class GlobalInfo:
     module: str
     static: bool
     is_const_scalar: bool = False
+    is_const_table: bool = False
     func_static_of: Optional[str] = None
 
 
@@ -251,6 +259,7 @@ class Program:
         self.modules: dict = {}  # module -> list of FuncInfo
         self.layout = Layout(self)
         self.used_system_records: set = set()
+        self.used_enum_consts: set = set()
         self.fn_values: dict = {}  # globals slot -> (mojo fn name, module, thin fn type)
 
     def is_project_file(self, f: Optional[str]) -> bool:
@@ -322,6 +331,10 @@ class FuncLowerer:
         self.hoisted: list = []
         self.mutated: set = set()
         self.predeclared: set = set()
+        self.flat = False
+        self.flat_predecl: list = []
+        self.ref_params: set = set()  # decl ids of this function's params lowered to `mut` references
+        self.ref_args: set = set()  # ids of `&x` nodes passed to another function's ref param
         self.addr_taken: set = set()
         self.in_global_init = False
 
@@ -360,6 +373,24 @@ class FuncLowerer:
                 local_ids.add(n["id"])
                 if self.env.is_array(_q(n)) and n.get("storageClass") not in ("static", "extern"):
                     arrays.add(n["id"])
+        self.subscript_bases = set()  # decay nodes used only as the base of `a[i]`
+        for n in walk(body):
+            if n.get("kind") == "ArraySubscriptExpr":
+                b = _inner(n)[0]
+                while b.get("kind") == "ParenExpr":
+                    b = _inner(b)[0]
+                if b.get("kind") == "ImplicitCastExpr" and b.get("castKind") == "ArrayToPointerDecay":
+                    self.subscript_bases.add(id(b))
+        self.memcpy_local_args = set()  # ids of `&x` / decay nodes consumed by mem* idioms
+        for n in walk(body):
+            if n.get("kind") == "CallExpr":
+                for pos in self.memcpy_callee(n):
+                    a = _inner(n)[1 + pos] if len(_inner(n)) > 1 + pos else None
+                    if a is None:
+                        continue
+                    did, _, node = self.mem_operand(a)
+                    if did is not None and did in local_ids:
+                        self.memcpy_local_args.add(id(node))
         escaping = self.escaping_arrays(body, arrays)
         for n in walk(body):
             if n.get("kind") == "CompoundLiteralExpr":
@@ -367,8 +398,25 @@ class FuncLowerer:
         for a in arrays:
             self.slots[a] = "array" if a in escaping else "local_array"
         for n in walk(body):
+            if n.get("kind") == "CallExpr":
+                c = strip_noops(_inner(n)[0])
+                if c.get("kind") == "ImplicitCastExpr":
+                    d = strip_noops(_inner(c)[0])
+                    if d.get("kind") == "DeclRefExpr" and d.get("referencedDecl", {}).get("kind") == "FunctionDecl":
+                        fi = self.lookup_func(d["referencedDecl"]["name"])
+                        for i in (fi.ref_params if fi is not None else ()):
+                            if i + 1 < len(_inner(n)):
+                                u = strip_casts(_inner(n)[i + 1])
+                                if u.get("kind") == "UnaryOperator" and u.get("opcode") == "&":
+                                    self.ref_args.add(id(u))
+                                    b = self.base_decl(_inner(u)[0], through_index=True)
+                                    if b:
+                                        self.mutated.add(b)
+        for n in walk(body):
             k = n.get("kind")
             if k == "UnaryOperator" and n.get("opcode") == "&":
+                if id(n) in self.memcpy_local_args or id(n) in self.ref_args:
+                    continue
                 base = self.base_decl(_inner(n)[0])
                 if base and base in local_ids:
                     self.addr_taken.add(base)
@@ -376,7 +424,7 @@ class FuncLowerer:
                 inner = strip_noops(_inner(n)[0])
                 if inner.get("kind") == "MemberExpr" and not inner.get("isArrow"):
                     base = self.base_decl(inner)
-                    if base and base in local_ids:
+                    if base and base in local_ids and id(n) not in self.subscript_bases:
                         self.addr_taken.add(base)
             if k in ("BinaryOperator", "CompoundAssignOperator") and (n.get("opcode", "").endswith("=") and n.get("opcode") not in ("==", "!=", "<=", ">=")):
                 base = self.base_decl(_inner(n)[0], through_index=True)
@@ -389,6 +437,54 @@ class FuncLowerer:
         for d in self.addr_taken:
             if self.slots.get(d) != "array":
                 self.slots[d] = "slot"
+
+    MEM_FUNCS = {"memcpy": (0, 1), "memmove": (0, 1), "memset": (0,), "__builtin_memcpy": (0, 1),
+                 "__builtin_memmove": (0, 1), "__builtin_memset": (0,)}
+
+    def memcpy_callee(self, call):
+        """Argument positions that may be local-variable operands, for memcpy/memmove/memset."""
+        c = strip_noops(_inner(call)[0])
+        if c.get("kind") == "ImplicitCastExpr":
+            d = strip_noops(_inner(c)[0])
+            if d.get("kind") == "DeclRefExpr":
+                return self.MEM_FUNCS.get(d.get("referencedDecl", {}).get("name"), ())
+        return ()
+
+    def mem_operand(self, arg):
+        """Classify a memcpy/memset pointer argument that names a local: returns
+        (decl_id, index_node_or_None) for `&x`, `a` (array decay) or `&a[i]`."""
+        u = strip_casts(arg)
+        if u.get("kind") == "UnaryOperator" and u.get("opcode") == "&":
+            d = strip_noops(_inner(u)[0])
+            if d.get("kind") == "DeclRefExpr":
+                return d.get("referencedDecl", {}).get("id"), None, u
+            if d.get("kind") == "ArraySubscriptExpr":
+                b = strip_noops(_inner(d)[0])
+                if b.get("kind") == "ImplicitCastExpr" and b.get("castKind") == "ArrayToPointerDecay":
+                    r = strip_noops(_inner(b)[0])
+                    if r.get("kind") == "DeclRefExpr":
+                        return r.get("referencedDecl", {}).get("id"), _inner(d)[1], u
+        if arg.get("kind") in ("ImplicitCastExpr", "CStyleCastExpr"):
+            x = arg
+            while x.get("kind") in ("ImplicitCastExpr", "CStyleCastExpr", "ParenExpr") and _inner(x):
+                if x.get("castKind") == "ArrayToPointerDecay":
+                    r = strip_noops(_inner(x)[0])
+                    if r.get("kind") == "DeclRefExpr":
+                        return r.get("referencedDecl", {}).get("id"), None, x
+                    break
+                x = _inner(x)[0]
+        return None, None, None
+
+    def memcpy_local(self, arg, local_ids):
+        """`&x` (through casts) where x is a local scalar/struct variable (not an array)."""
+        u = strip_casts(arg)
+        if u.get("kind") == "UnaryOperator" and u.get("opcode") == "&":
+            d = strip_noops(_inner(u)[0])
+            if d.get("kind") == "DeclRefExpr":
+                did = d.get("referencedDecl", {}).get("id")
+                if did in local_ids and not self.env.is_array(_q(d)):
+                    return did
+        return None
 
     def escaping_arrays(self, body, arrays) -> set:
         """Local arrays whose address escapes: any array-to-pointer decay of the array (or of
@@ -411,13 +507,13 @@ class FuncLowerer:
             k = n.get("kind")
             if k == "ImplicitCastExpr" and n.get("castKind") == "ArrayToPointerDecay":
                 r = root(_inner(n)[0])
-                if r in arrays:
+                if r in arrays and id(n) not in self.memcpy_local_args:
                     ok = parent is not None and parent.get("kind") == "ArraySubscriptExpr" and _inner(parent)[0] is n
                     if not ok:
                         esc.add(r)
             if k == "UnaryOperator" and n.get("opcode") == "&":
                 r = root(_inner(n)[0])
-                if r in arrays:
+                if r in arrays and id(n) not in self.memcpy_local_args:
                     esc.add(r)
             if k == "UnaryExprOrTypeTraitExpr":
                 return
@@ -650,6 +746,7 @@ class FuncLowerer:
             return self.extern_var(rd.get("name"), _q(n))
         if kind == "EnumConstantDecl":
             name = rd.get("name")
+            self.prog.used_enum_consts.add(name)
             self.import_name("_types", ident(name))
             return E(ident(name), P_ATOM, ctype=T.Builtin("int"))
         if kind == "FunctionDecl":
@@ -741,6 +838,9 @@ class FuncLowerer:
                 return E(f"decay({self.names[did]})", P_POST, ctype=ptr_t)
             g = self.prog.global_by_id.get(did) or self.prog.globals.get(("ext", a.get("referencedDecl", {}).get("name")))
             if g is not None:
+                if g.is_const_table:
+                    self.import_name("_globals", g.field)
+                    return E(f"const_table[{g.field}]()", P_POST, ctype=ptr_t)
                 self.uses_globals = True
                 return E(f"_G[].{g.field}", P_POST, ctype=ptr_t)
             if did in self.names:
@@ -772,7 +872,12 @@ class FuncLowerer:
             if a.get("kind") == "MemberExpr" and self.is_fam(a):
                 return None
             if a.get("kind") in ("MemberExpr", "ArraySubscriptExpr"):
-                return self.expr(a)
+                e = self.expr(a)
+                if a.get("kind") == "MemberExpr" and not a.get("isArrow"):
+                    bd = self.base_decl(a)
+                    if bd in self.names and self.slots.get(bd) is None:
+                        e.local_arr = True  # a field of a local value: index it in place (tracked)
+                return e
             if a.get("kind") == "DeclRefExpr":
                 did = a.get("referencedDecl", {}).get("id")
                 if self.slots.get(did) == "local_array":
@@ -836,6 +941,9 @@ class FuncLowerer:
         fam = bool(fld and fld.flexible)
         acc = f"{fname}()" if (info is not None and (info.kind == "union" or fam)) else fname
         if n.get("isArrow"):
+            d = strip_casts(base)
+            if d.get("kind") == "DeclRefExpr" and d.get("referencedDecl", {}).get("id") in self.ref_params:
+                return E(f"{self.names[d['referencedDecl']['id']]}.{acc}", P_POST, ctype=_q(n))
             return E(f"{be.par(P_POST)}[].{acc}", P_POST, ctype=_q(n))
         return E(f"{be.par(P_POST)}.{acc}", P_POST, ctype=_q(n))
 
@@ -887,6 +995,9 @@ class FuncLowerer:
         if op == "&":
             return self.address_of(sub, t)
         if op == "*":
+            d = strip_casts(sub)
+            if d.get("kind") == "DeclRefExpr" and d.get("referencedDecl", {}).get("id") in self.ref_params:
+                return E(self.names[d["referencedDecl"]["id"]], P_ATOM, ctype=t)
             se = self.expr(sub)
             if self.env.is_func_pointer(_q(sub)):
                 return se
@@ -960,7 +1071,9 @@ class FuncLowerer:
             rv = self.typed(self.val(self.expr(b)), _q(a))
             return E(f"c_set({lv.text}, {rv.text})", P_POST, ctype=t)
         if op == ",":
-            raise Unsupported("comma operator in expression")
+            ae = self.expr(a)
+            be = self.typed(self.val(self.expr(b)), _q(b))
+            return E(f"c_seq({ae.text}, {be.text})", P_POST, ctype=t)
         if op in ("&&", "||"):
             ae, be = self.cond_e(self.expr(a)), self.cond_e(self.expr(b))
             p = P_AND if op == "&&" else P_OR
@@ -1094,7 +1207,13 @@ class FuncLowerer:
             argt = []
             params = ftype.params if isinstance(ftype, T.Func) else []
             for i, a in enumerate(args):
-                pt = params[i] if i < len(params) else _q(a)
+                if i in fi.ref_params:
+                    u = strip_casts(a)
+                    if u.get("kind") == "UnaryOperator" and u.get("opcode") == "&":
+                        argt.append(self.expr(_inner(u)[0]).text)  # pass the lvalue itself
+                    else:
+                        argt.append(f"{self.expr(a).par(P_POST)}[]")
+                    continue
                 argt.append(self.val(self.expr(a)).text)
             return E(f"{fi.mojo_name}({', '.join(argt)})", P_POST, ctype=rt)
         fe = self.expr(callee)
@@ -1128,7 +1247,52 @@ class FuncLowerer:
             raise Unsupported("external function returning a struct")
         return self.mt(t)
 
+    INLINE_LIBC = {"memcpy": "crt_memcpy", "memmove": "crt_memmove", "memset": "crt_memset"}
+
+    def mem_local(self, arg):
+        """(mojo var name, byte offset text) if `arg` is a mem* idiom operand naming a local."""
+        did, idx, node = self.mem_operand(arg)
+        if node is None or id(node) not in getattr(self, "memcpy_local_args", ()):
+            return None
+        if did not in self.names or self.slots.get(did) not in (None, "local_array"):
+            return None
+        off = "0"
+        if idx is not None:
+            el = self.env.pointee(self.var_types[did])
+            ie = self.typed(self.val(self.expr(idx)), _q(idx))
+            off = f"Int({ie.text}) * {self.sizeof_text(el)}"
+        return self.names[did], off
+
+    def mem_idiom(self, name, args, rt):
+        n = self.val(self.expr(args[2])).text
+        if name == "memset":
+            d = self.mem_local(args[0])
+            if d is None:
+                return None
+            c = self.typed(self.val(self.expr(args[1])), _q(args[1])).text
+            return E(f"crt_memset_into({d[0]}, {d[1]}, {c}, {n})", P_POST, ctype=rt)
+        d, s_ = self.mem_local(args[0]), self.mem_local(args[1])
+        if d is None and s_ is None:
+            return None
+        if d is not None and s_ is not None:
+            if d[0] != s_[0]:
+                # local -> local: copy out of the source into the destination
+                return E(f"crt_memcpy_into_at({d[0]}, {d[1]}, crt_memcpy_from_at(CPtr[NoneType](), {s_[0]}, {s_[1]}, 0), 0)", P_POST, ctype=rt) if False else None
+            return E(f"crt_memmove_within({d[0]}, {d[1]}, {s_[1]}, {n})", P_POST, ctype=rt)
+        if d is not None:
+            src = self.val(self.expr(args[1])).text
+            return E(f"crt_memcpy_into_at({d[0]}, {d[1]}, {src}, {n})", P_POST, ctype=rt)
+        dst = self.val(self.expr(args[0])).text
+        return E(f"crt_memcpy_from_at({dst}, {s_[0]}, {s_[1]}, {n})", P_POST, ctype=rt)
+
     def extern_call(self, name, args, rt) -> E:
+        if name in ("memcpy", "memmove", "memset") and len(args) == 3:
+            r = self.mem_idiom(name, args, rt)
+            if r is not None:
+                return r
+        if name in self.INLINE_LIBC:
+            argt = [self.val(self.expr(a)).text for a in args]
+            return E(f"{self.INLINE_LIBC[name]}({', '.join(argt)})", P_POST, ctype=rt)
         decl = self.prog.func_decls.get(name)
         if decl is None:
             raise Unsupported(f"call to undeclared function `{name}`")
@@ -1395,6 +1559,19 @@ class FuncLowerer:
         did = d["id"]
         t = _q(d)
         sc = d.get("storageClass")
+        if self.flat and did not in self.predeclared and sc not in ("static", "extern") and self.slots.get(did) not in ("array", "slot"):
+            # flat (state machine) mode: every local is declared once at function entry
+            name = self.fresh(d.get("name") or "v")
+            self.names[did] = name
+            self.var_types[did] = t
+            self.predeclared.add(did)
+            if self.slots.get(did) == "local_array":
+                self.flat_predecl.append(f"var {name} = {self.zero_of(t)}")
+                init = _inner(d)[0] if (_inner(d) and d.get("init")) else None
+                if init is not None:
+                    self.emit(f"{name} = {self.init_value(init, t).text}")
+                return
+            self.flat_predecl.append(f"var {name}: {self.mt(t)} = {self.zero_of(t)}")
         if did in self.predeclared:
             init = _inner(d)[0] if (_inner(d) and d.get("init")) else None
             if init is not None:
@@ -1538,6 +1715,19 @@ class FuncLowerer:
             self.emit(e.text)
         else:
             self.emit(f"_ = {e.text}")
+
+    def flat_epilogue(self):
+        lines = []
+        if self.has_frame():
+            lines.append("_ss[].top = _sp")
+        if self.env.is_void(self.ret_type):
+            lines.append("return")
+        else:
+            try:
+                lines.append(f"return {self.zero_of(self.ret_type)}")
+            except Unsupported:
+                lines.append(f'return todo_val[{self.mt(self.ret_type)}]("fell off the end")')
+        return lines
 
     def has_frame(self) -> bool:
         return any(k in ("slot", "array") for k in self.slots.values())

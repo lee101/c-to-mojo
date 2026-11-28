@@ -426,7 +426,9 @@ class TypeEnv:
                 return _ident(t.name)
             r = self.resolve(t)
             if r is t:
-                return KNOWN_SYSTEM_TYPEDEFS.get(t.name, "COpaque")
+                if t.name in KNOWN_SYSTEM_TYPEDEFS:
+                    return KNOWN_SYSTEM_TYPEDEFS[t.name]
+                raise Unsupported(f"unknown type name `{t.name}`")
             return self.mojo(r, alias_ok=alias_ok)
         if isinstance(t, Builtin):
             return BUILTIN_MOJO.get(t.name, "Int32")

@@ -468,3 +468,89 @@ def c_box[T: Copyable & Deinitable](p: CPtr[T], var v: T) -> CPtr[T]:
     """Storage for `&(T){...}` (address of a compound literal)."""
     p.ptr().unsafe_write(v^)
     return p
+
+
+@always_inline
+def c_seq[A: AnyType, B: AnyType](a: A, var b: B) -> B:
+    """C's comma operator `(a, b)`: evaluate `a`, then `b`, yield `b` (Mojo evaluates
+    call arguments left to right)."""
+    return b^
+
+
+# ----------------------------------------------------------------------------- inlinable libc memory functions
+# C compilers turn `memcpy(&x, p, 4)` into a single load; calling libc's memcpy for that is a
+# big slowdown in code like LZ4 that does unaligned reads through memcpy. These go through
+# Mojo's memcpy (LLVM's intrinsic), so constant sizes inline.
+
+from std.memory import unsafe_memcpy, unsafe_memmove, unsafe_memset
+
+
+@always_inline
+def crt_memcpy(dst: CPtr[NoneType], src: CPtr[NoneType], n: UInt64) -> CPtr[NoneType]:
+    unsafe_memcpy(dest=dst.cast[UInt8]().ptr(), src=src.cast[UInt8]().ptr(), count=Int(n))
+    return dst
+
+
+@always_inline
+def crt_memmove(dst: CPtr[NoneType], src: CPtr[NoneType], n: UInt64) -> CPtr[NoneType]:
+    unsafe_memmove(dest=dst.cast[UInt8]().ptr(), src=src.cast[UInt8]().ptr(), count=Int(n))
+    return dst
+
+
+@always_inline
+def crt_memset(dst: CPtr[NoneType], c: Int32, n: UInt64) -> CPtr[NoneType]:
+    unsafe_memset(dst.cast[UInt8]().ptr(), UInt8(c & 0xFF), Int(n))
+    return dst
+
+
+@always_inline
+def crt_memcpy_into[T: AnyType](mut x: T, src: CPtr[NoneType], n: UInt64) -> CPtr[NoneType]:
+    """`memcpy(&x, src, n)` for a local `x`: copies into `x` through a tracked reference
+    (no shadow-stack slot needed; constant sizes become a single load)."""
+    unsafe_memcpy(dest=Pointer(to=x).unsafe_bitcast[UInt8](), src=src.cast[UInt8]().ptr(), count=Int(n))
+    return CPtr[NoneType](addr=Int(Pointer(to=x)))
+
+
+@always_inline
+def crt_memcpy_from[T: AnyType](dst: CPtr[NoneType], x: T, n: UInt64) -> CPtr[NoneType]:
+    """`memcpy(dst, &x, n)` for a local `x` (a single store for constant sizes)."""
+    unsafe_memcpy(dest=dst.cast[UInt8]().ptr(), src=Pointer(to=x).unsafe_bitcast[UInt8](), count=Int(n))
+    return dst
+
+
+@always_inline
+def const_table[T: Copyable & Deinitable, n: Int, //, data: Array[T, n]]() -> CPtr[T]:
+    """A C `static const T table[n] = {...}`: read-only static data, no globals lookup."""
+    ref g = global_constant[data]()
+    return CPtr[Array[T, n]](Pointer(to=g)).cast[T]()
+
+
+# memcpy / memset on local variables and local arrays, through tracked references
+# (keeps them out of the shadow stack; byte offsets select `&a[i]`).
+
+@always_inline
+def crt_memcpy_into_at[T: AnyType](mut x: T, off: Int, src: CPtr[NoneType], n: UInt64) -> CPtr[NoneType]:
+    var d = Pointer(to=x).unsafe_bitcast[UInt8]().unsafe_offset(off)
+    unsafe_memcpy(dest=d, src=src.cast[UInt8]().ptr(), count=Int(n))
+    return CPtr[NoneType](addr=Int(d))
+
+
+@always_inline
+def crt_memcpy_from_at[T: AnyType](dst: CPtr[NoneType], x: T, off: Int, n: UInt64) -> CPtr[NoneType]:
+    unsafe_memcpy(dest=dst.cast[UInt8]().ptr(), src=Pointer(to=x).unsafe_bitcast[UInt8]().unsafe_offset(off), count=Int(n))
+    return dst
+
+
+@always_inline
+def crt_memmove_within[T: AnyType](mut x: T, doff: Int, soff: Int, n: UInt64) -> CPtr[NoneType]:
+    var base = Pointer(to=x).unsafe_bitcast[UInt8]()
+    var src = base.unsafe_offset(soff).unsafe_origin_cast[MutUntrackedOrigin]()
+    unsafe_memmove(dest=base.unsafe_offset(doff), src=src, count=Int(n))
+    return CPtr[NoneType](addr=Int(base.unsafe_offset(doff)))
+
+
+@always_inline
+def crt_memset_into[T: AnyType](mut x: T, off: Int, c: Int32, n: UInt64) -> CPtr[NoneType]:
+    var d = Pointer(to=x).unsafe_bitcast[UInt8]().unsafe_offset(off)
+    unsafe_memset(d, UInt8(c & 0xFF), Int(n))
+    return CPtr[NoneType](addr=Int(d))
