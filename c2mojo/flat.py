@@ -260,6 +260,29 @@ class FlatLowerer:
         self.goto(exit_)
         self.set_block(exit_)
 
+    def fuse_blocks(self):
+        """Merge B into A when A ends with an unconditional `_st = B; continue` and nothing
+        else jumps to B: fewer dispatches, straight-line code for LLVM."""
+        import re
+        jump = re.compile(r"_st = (\d+)$")
+        changed = True
+        while changed:
+            changed = False
+            preds = {}
+            for i, blk in enumerate(self.blocks):
+                for l in blk:
+                    m = jump.search(l)
+                    if m:
+                        preds.setdefault(int(m.group(1)), []).append(i)
+            for a, blk in enumerate(self.blocks):
+                if len(blk) >= 2 and blk[-1] == "continue" and jump.fullmatch(blk[-2]):
+                    b = int(jump.fullmatch(blk[-2]).group(1))
+                    if b != a and b != 0 and preds.get(b) == [a] and self.blocks[b]:
+                        self.blocks[a] = blk[:-2] + self.blocks[b]
+                        self.blocks[b] = []
+                        changed = True
+                        break
+
     # -- driver
     def lower_body(self, body):
         fl = self.fl
@@ -275,6 +298,7 @@ class FlatLowerer:
         if not self.terminated[self.cur]:
             self.emit_lines(fl.flat_epilogue())
             self.terminated[self.cur] = True
+        self.fuse_blocks()
         out = ["var _st: Int = 0", "while True:"]
         first = True
         for i, blk in enumerate(self.blocks):
