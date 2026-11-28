@@ -2078,9 +2078,59 @@ class FuncLowerer:
                 if strip_noops(bound).get("kind") != "IntegerLiteral":
                     return self._undo_range(did)
         args = f"{start.text}, {bt}" + (f", {step}" if step != 1 else "")
+        hint = self.vectorize_hint(body, did) if getattr(self.prog, "optimize_hints", False) and step == 1 else None
+        if hint:
+            self.emit(f"# HINT(c-to-mojo/opt:{hint}): element-wise loop over `{name}`; candidate for "
+                      f"`vectorize` / CPtr.load+store with a tunable SIMD width (scripts/autotune.py)")
+            self.prog.hints.append({"function": getattr(self, "func_name", "?"), "kind": hint,
+                                    "loop_var": name, "module": self.module})
         self.emit(f"for {name} in range({args}):")
         self.loop_body(body, LoopCtx("loop"))
         return True
+
+    def vectorize_hint(self, body, ivar):
+        """'vectorize' for a loop body that only does `p[i] = f(q[i], r[i], scalars)`;
+        'vectorize-reduce' for `acc += f(q[i], ...)` (reassociation changes float results)."""
+        stmts = _inner(body) if body.get("kind") == "CompoundStmt" else [body]
+        if not stmts:
+            return None
+        kinds = set()
+
+        def pure_elementwise(e):
+            for m in walk(e):
+                k = m.get("kind")
+                if k in ("CallExpr", "UnaryOperator") and not (k == "UnaryOperator" and m.get("opcode") in ("-", "~", "!")):
+                    return False
+                if k == "ArraySubscriptExpr":
+                    idx = strip_casts(_inner(m)[1])
+                    if not (idx.get("kind") == "DeclRefExpr" and idx.get("referencedDecl", {}).get("id") == ivar):
+                        return False
+                if k in ("BinaryOperator",) and m.get("opcode") in ("=", ","):
+                    return False
+            return True
+
+        for st in stmts:
+            k = st.get("kind")
+            if k == "BinaryOperator" and st.get("opcode") == "=":
+                lhs, rhs = _inner(st)
+                l = strip_noops(lhs)
+                if l.get("kind") != "ArraySubscriptExpr" or not pure_elementwise(lhs) or not pure_elementwise(rhs):
+                    return None
+                kinds.add("vectorize")
+            elif k == "CompoundAssignOperator" and st.get("opcode") in ("+=", "*=", "|=", "&=", "^="):
+                lhs, rhs = _inner(st)
+                l = strip_noops(lhs)
+                if l.get("kind") == "ArraySubscriptExpr":
+                    if not (pure_elementwise(lhs) and pure_elementwise(rhs)):
+                        return None
+                    kinds.add("vectorize")
+                elif l.get("kind") == "DeclRefExpr" and pure_elementwise(rhs):
+                    kinds.add("vectorize-reduce")
+                else:
+                    return None
+            else:
+                return None
+        return "vectorize-reduce" if "vectorize-reduce" in kinds else "vectorize"
 
     def _undo_range(self, did):
         self.used_names.discard(self.names.pop(did, None))

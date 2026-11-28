@@ -160,6 +160,19 @@ Most of what made the examples pass came from the "teach" loop done by hand whil
 history shows it: goto regions, the state machine, `CFn`, varargs, `offsetof`, and the
 shadow-stack/`mut`-reference work driven by the Lua and LZ4 runs.
 
+**A real run** (`agent_demo/bitfields`, Claude backend; codex works the same way once logged in): bit-field
+access is unsupported, so `pack` and `unpack_count` were stubbed and the runtime diff failed. The first work
+item (the runtime diff) produced a faithful hand-port, which truncates to the field widths as C does. The diff
+went green, so the change was accepted and saved as
+[`patches/bitfields/…_patch_main_output.patch`](patches/bitfields). `python3 -m c2mojo agent_demo/bitfields -o out
+--patches patches/bitfields` reproduces the fixed output.
+
+**Optimisation helpers.** `--optimize-hints` marks loops that are element-wise (`vectorize`) or reductions
+(`vectorize-reduce`; reassociation changes float results) with `# HINT(c-to-mojo/opt:…)` comments and writes
+`hints.json`. `scripts/autotune.py` is a simple autotuner for the `optimize` pass. Mark knobs like
+`comptime TILE = 16  # tune: 8, 16, 32`; it builds every combination, rejects variants whose output changes
+(unless `--no-check`), and writes the fastest back.
+
 ## Limitations (honest list)
 
 * The output is LP64 and target-specific, like the C it came from. It was developed on macOS arm64. Linux should

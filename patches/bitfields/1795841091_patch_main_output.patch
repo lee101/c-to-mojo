@@ -1,0 +1,23 @@
+--- a/bitfields/main_mod.mojo
++++ b/bitfields/main_mod.mojo
+@@ -14,14 +14,18 @@
+ #   return f.mode | (f.dirty << 3) | (f.count << 4);
+ # }
+ def pack(mode: UInt32, dirty: UInt32, count: UInt32) -> UInt32:
+-    return todo_val[UInt32]("pack: bit-field access")
++    # bit-field stores truncate to the field width (mode:3, dirty:1, count:12)
++    var f = flags(mode & 0x7, dirty & 0x1, count & 0xFFF)
++    return f.mode | (f.dirty << 3) | (f.count << 4)
+ 
+ 
+ # TODO(c-to-mojo): stubbed `unpack_count`: bit-field access
+ # --- original C ---
+ # static unsigned unpack_count(unsigned v) { struct flags f; f.count = (v >> 4) & 0xFFF; return f.count; }
+ def unpack_count(v: UInt32) -> UInt32:
+-    return todo_val[UInt32]("unpack_count: bit-field access")
++    var f = flags()
++    f.count = ((v >> 4) & 0xFFF) & 0xFFF  # count:12
++    return f.count
+ 
+ 
+ def c_main() -> Int32:

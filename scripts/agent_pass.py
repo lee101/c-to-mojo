@@ -117,10 +117,14 @@ def check(proj: Project, out: str) -> dict:
 
 
 def count_stubs(out: str) -> int:
+    """Live stubs: calls to crt's todo()/todo_val() left in generated code."""
+    import re
     n = 0
     for f in glob.glob(os.path.join(out, "**", "*.mojo"), recursive=True):
+        if os.path.basename(f) == "crt.mojo":
+            continue
         with open(f) as fh:
-            n += fh.read().count("# TODO(c-to-mojo): stubbed")
+            n += len(re.findall(r"\btodo(?:_val\[[^\]]*\])?\(", fh.read()))
     return n
 
 
@@ -191,7 +195,8 @@ and compare against the C program's output (clang the C sources and run them).
         if item["kind"] == "stub":
             task = (f"Task: the function `{item['name']}` ({item.get('where', '')}) was stubbed by the translator "
                     f"because: {item['detail']}. Replace the stub (it calls todo()/todo_val()) with a faithful "
-                    f"hand translation of the original C, which is quoted in the comment above the stub. Edit only the "
+                    f"hand translation of the original C, which is quoted in the comment above the stub, and change the "
+                    f"stub's `# TODO(c-to-mojo): stubbed` header line to `# PORTED(agent): <one-line note>`. Edit only the "
                     f"generated .mojo files under {workdir}/out/.")
         elif item["kind"] == "build-error":
             task = f"Task: fix this Mojo compile error in the generated code (edit only files under {workdir}/out/):\n{item['detail']}"
