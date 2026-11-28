@@ -1,0 +1,341 @@
+# crt: the c-to-mojo runtime shim.
+#
+# Translated C goes through these helpers wherever Mojo's look-alike construct has
+# different semantics (nullable pointers with arithmetic, truncating signed division,
+# expression-level ++/--/assignment, string literals as char*, libc globals).
+# Everything here is small and @always_inline so the optimiser sees straight through it.
+
+from std.ffi import external_call
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
+from std.sys import size_of, align_of
+from std.os import abort
+
+
+# ----------------------------------------------------------------------------- pointers
+
+
+struct COpaque(Movable):
+    """Stand-in for a C type that is only ever used through a pointer (FILE, ...)."""
+
+    def __init__(out self):
+        pass
+
+
+struct CVaList(TrivialRegisterPassable, ImplicitlyCopyable):
+    """Placeholder for va_list (not supported yet)."""
+
+    var addr: Int
+
+    def __init__(out self):
+        self.addr = 0
+
+
+struct CPtr[T: AnyType](
+    TrivialRegisterPassable, ImplicitlyCopyable, Equatable, Boolable, Comparable, Writable
+):
+    """A C pointer: nullable, with element-scaled arithmetic, casts and comparisons.
+
+    It wraps a `Pointer[T, MutUntrackedOrigin]` (built from a runtime address when null, which
+    `Pointer` permits), so LLVM keeps pointer provenance: arithmetic is a GEP, not int math.
+    It is exactly as unsafe as the C it came from.
+    """
+
+    var p: Pointer[Self.T, MutUntrackedOrigin]
+
+    @always_inline
+    def __init__(out self):
+        var z: Int = 0
+        self.p = Pointer[Self.T, MutUntrackedOrigin](unsafe_from_address=z)
+
+    @always_inline
+    def __init__(out self, *, addr: Int):
+        self.p = Pointer[Self.T, MutUntrackedOrigin](unsafe_from_address=addr)
+
+    @always_inline
+    def __init__(out self, p: Pointer[Self.T, _]):
+        self.p = p.unsafe_mut_cast[True]().unsafe_origin_cast[MutUntrackedOrigin]()
+
+    @always_inline
+    def addr(self) -> Int:
+        return Int(self.p)
+
+    @always_inline
+    def ptr(self) -> Pointer[Self.T, MutUntrackedOrigin]:
+        return self.p
+
+    @always_inline
+    def __getitem__(self) -> ref[MutUntrackedOrigin] Self.T:
+        return self.p[]
+
+    @always_inline
+    def __getitem__[I: Indexer](self, i: I) -> ref[MutUntrackedOrigin] Self.T:
+        return self.p.unsafe_offset(index(i))[]
+
+    @always_inline
+    def __add__[I: Indexer](self, i: I) -> Self:
+        return Self(self.p.unsafe_offset(index(i)))
+
+    @always_inline
+    def __sub__[I: Indexer](self, i: I) -> Self:
+        return Self(self.p.unsafe_offset(-index(i)))
+
+    @always_inline
+    def __sub__(self, o: Self) -> Int:
+        return (self.addr() - o.addr()) // size_of[Self.T]()
+
+    @always_inline
+    def __iadd__[I: Indexer](mut self, i: I):
+        self.p = self.p.unsafe_offset(index(i))
+
+    @always_inline
+    def __isub__[I: Indexer](mut self, i: I):
+        self.p = self.p.unsafe_offset(-index(i))
+
+    @always_inline
+    def __eq__(self, o: Self) -> Bool:
+        return self.addr() == o.addr()
+
+    @always_inline
+    def __ne__(self, o: Self) -> Bool:
+        return self.addr() != o.addr()
+
+    @always_inline
+    def __lt__(self, o: Self) -> Bool:
+        return self.addr() < o.addr()
+
+    @always_inline
+    def __le__(self, o: Self) -> Bool:
+        return self.addr() <= o.addr()
+
+    @always_inline
+    def __gt__(self, o: Self) -> Bool:
+        return self.addr() > o.addr()
+
+    @always_inline
+    def __ge__(self, o: Self) -> Bool:
+        return self.addr() >= o.addr()
+
+    @always_inline
+    def __bool__(self) -> Bool:
+        return self.addr() != 0
+
+    @always_inline
+    def cast[U: AnyType](self) -> CPtr[U]:
+        return CPtr[U](self.p.unsafe_bitcast[U]())
+
+    @always_inline
+    def load[dt: DType, //, w: Int](self: CPtr[Scalar[dt]], i: Int = 0) -> SIMD[dt, w]:
+        return self.p.unsafe_load[width=w](i)
+
+    @always_inline
+    def store[dt: DType, w: Int, //](self: CPtr[Scalar[dt]], i: Int, v: SIMD[dt, w]):
+        self.p.unsafe_store(i, v)
+
+    def write_to(self, mut writer: Some[Writer]):
+        writer.write("0x", hex(self.addr()))
+
+
+@always_inline
+def addr_of[T: AnyType](ref x: T) -> CPtr[T]:
+    """`&lvalue` for an lvalue that lives in memory."""
+    return CPtr[T](Pointer(to=x))
+
+
+@always_inline
+def null[T: AnyType]() -> CPtr[T]:
+    return CPtr[T]()
+
+
+@always_inline
+def c_str(s: StaticString) -> CPtr[Int8]:
+    """A C string literal (static, NUL terminated, must not be written)."""
+    return CPtr[UInt8](s.unsafe_ptr()).cast[Int8]()
+
+
+@always_inline
+def c_bytes[n: Int, //, data: Array[UInt8, n]]() -> CPtr[Int8]:
+    """A string literal containing non-UTF-8 bytes, stored in static memory."""
+    ref g = global_constant[data]()
+    return CPtr[UInt8](Pointer(to=g[0])).cast[Int8]()
+
+
+from std.builtin.globals import global_constant
+
+
+@always_inline
+def stack_slot[T: AnyType, n: Int = 1]() -> CPtr[T]:
+    """Storage for an address-taken local or a local array (hoisted to function entry)."""
+    from std.memory import stack_allocation
+
+    return CPtr[T](stack_allocation[n, T]())
+
+
+@always_inline
+def heap_zeroed[T: AnyType](n: Int) -> CPtr[T]:
+    var bytes = n * size_of[T]()
+    if bytes <= 0:
+        bytes = 1
+    var a = external_call["calloc", Int](1, bytes)
+    return CPtr[T](addr=a)
+
+
+@always_inline
+def mem_zero[T: AnyType](p: CPtr[T], n: Int = 1):
+    _ = external_call["memset", Int](p.addr(), Int32(0), n * size_of[T]())
+
+
+@always_inline
+def mem_copy[T: AnyType](dst: CPtr[T], src: CPtr[T], n: Int = 1):
+    _ = external_call["memcpy", Int](dst.addr(), src.addr(), n * size_of[T]())
+
+
+# ----------------------------------------------------------------------------- integer semantics
+
+
+@always_inline
+def c_div[dt: DType](a: Scalar[dt], b: Scalar[dt]) -> Scalar[dt]:
+    """C `/` for integers: truncates toward zero (Mojo's `//` floors)."""
+    comptime if dt.is_unsigned():
+        return a // b
+    else:
+        var q = a // b
+        if (a % b != 0) and ((a < 0) != (b < 0)):
+            q += 1
+        return q
+
+
+@always_inline
+def c_rem[dt: DType](a: Scalar[dt], b: Scalar[dt]) -> Scalar[dt]:
+    """C `%` for integers: the result has the sign of the dividend."""
+    comptime if dt.is_unsigned():
+        return a % b
+    else:
+        var r = a % b
+        if r != 0 and ((r < 0) != (a < 0)):
+            r -= b
+        return r
+
+
+@always_inline
+def c_fmod(a: Float64, b: Float64) -> Float64:
+    return external_call["fmod", Float64](a, b)
+
+
+@always_inline
+def to_int[dt: DType](b: Bool) -> Scalar[dt]:
+    return Scalar[dt](1) if b else Scalar[dt](0)
+
+
+# ----------------------------------------------------------------------------- expression-level side effects
+
+
+@always_inline
+def post_inc[dt: DType](mut x: Scalar[dt]) -> Scalar[dt]:
+    var old = x
+    x += 1
+    return old
+
+
+@always_inline
+def post_dec[dt: DType](mut x: Scalar[dt]) -> Scalar[dt]:
+    var old = x
+    x -= 1
+    return old
+
+
+@always_inline
+def pre_inc[dt: DType](mut x: Scalar[dt]) -> Scalar[dt]:
+    x += 1
+    return x
+
+
+@always_inline
+def pre_dec[dt: DType](mut x: Scalar[dt]) -> Scalar[dt]:
+    x -= 1
+    return x
+
+
+@always_inline
+def post_inc[T: AnyType](mut x: CPtr[T]) -> CPtr[T]:
+    var old = x
+    x += 1
+    return old
+
+
+@always_inline
+def post_dec[T: AnyType](mut x: CPtr[T]) -> CPtr[T]:
+    var old = x
+    x -= 1
+    return old
+
+
+@always_inline
+def pre_inc[T: AnyType](mut x: CPtr[T]) -> CPtr[T]:
+    x += 1
+    return x
+
+
+@always_inline
+def pre_dec[T: AnyType](mut x: CPtr[T]) -> CPtr[T]:
+    x -= 1
+    return x
+
+
+@always_inline
+def c_set[T: ImplicitlyCopyable & Deinitable](mut x: T, v: T) -> T:
+    """An assignment used as an expression (`a = b = c`, `while ((c = next()) != 0)`)."""
+    x = v
+    return v
+
+
+# ----------------------------------------------------------------------------- libc glue
+
+
+@always_inline
+def extern_global[T: AnyType](name: StaticString) -> CPtr[T]:
+    """Address of a libc global (`stdout` is `__stdoutp` on macOS, `stdout` on glibc)."""
+    var h = external_call["dlsym", Int](Int(-2), name.unsafe_ptr())  # RTLD_DEFAULT on macOS
+    if h == 0:
+        h = external_call["dlsym", Int](Int(0), name.unsafe_ptr())  # RTLD_DEFAULT on glibc
+    if h == 0:
+        abort(String("c-to-mojo: unresolved libc global ", name))
+    return CPtr[T](addr=h)
+
+
+def make_argv() -> CPtr[CPtr[Int8]]:
+    """Build a C `char **argv` (NUL-terminated strings, NULL-terminated array)."""
+    from std.sys import argv
+
+    var args = argv()
+    var n = len(args)
+    var out = heap_zeroed[CPtr[Int8]](n + 1)
+    for i in range(n):
+        var s = String(args[i])
+        var bytes = s.byte_length()
+        var buf = heap_zeroed[Int8](bytes + 1)
+        var src = s.unsafe_ptr()
+        for j in range(bytes):
+            buf[j] = Int8(src[unsafe_offset=j])
+        out[i] = buf
+    return out
+
+
+def argc() -> Int32:
+    from std.sys import argv
+
+    return Int32(len(argv()))
+
+
+def c_exit(code: Int32):
+    _ = external_call["fflush", Int32](Int(0))
+    external_call["exit", NoneType](code)
+
+
+def todo(msg: StaticString):
+    """Reached a stubbed function (see its TODO(c-to-mojo) header)."""
+    abort(String("TODO(c-to-mojo): ", msg))
+
+
+def todo_val[T: AnyType](msg: StaticString) -> T:
+    abort(String("TODO(c-to-mojo): ", msg))

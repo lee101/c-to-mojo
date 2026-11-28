@@ -1,0 +1,16 @@
+[project]
+name = "c2mojo"
+version = "0.1.0"
+description = "AST-based C to Mojo translator (clang JSON AST in, Mojo package out)"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+readme = "README.md"
+
+[project.scripts]
+c2mojo = "c2mojo.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["c2mojo*"]
+
+[tool.setuptools.package-data]
+c2mojo = ["runtime/*.mojo"]
