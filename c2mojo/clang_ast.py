@@ -28,6 +28,42 @@ DEFAULT_DEFINES = [
 ]
 
 
+def clang_args(path, include_dirs=(), defines=(), extra_args=(), lang="c", std=None):
+    a = ["-fno-color-diagnostics", "-Wno-everything", "-U__OPTIMIZE__", "-fno-blocks"]
+    a += ["-x", "c", f"-std={std or 'gnu11'}"] if lang == "c" else ["-x", "c++", f"-std={std or 'c++17'}"]
+    a += [f"-D{d}" for d in list(DEFAULT_DEFINES) + list(defines)]
+    a += [f"-I{i}" for i in include_dirs]
+    return a + list(extra_args) + [path]
+
+
+def offsetof_table(path: str, **kw) -> dict:
+    """(file, line) -> [ 'type, member' ... ] for every `__builtin_offsetof(...)` in the
+    preprocessed source (clang's JSON AST drops OffsetOfExpr's components)."""
+    import re
+    p = subprocess.run([find_clang(), "-E"] + clang_args(path, **kw), capture_output=True, text=True)
+    table = {}
+    cur_file, cur_line = path, 1
+    for raw in p.stdout.splitlines():
+        m = re.match(r'^# (\d+) "([^"]*)"', raw)
+        if m:
+            cur_line, cur_file = int(m.group(1)), m.group(2)
+            continue
+        i = raw.find("__builtin_offsetof")
+        while i >= 0:
+            j = raw.find("(", i)
+            depth, k = 0, j
+            while k < len(raw):
+                depth += raw[k] == "("
+                depth -= raw[k] == ")"
+                if depth == 0:
+                    break
+                k += 1
+            table.setdefault((os.path.abspath(cur_file), cur_line), []).append(raw[j + 1:k])
+            i = raw.find("__builtin_offsetof", k)
+        cur_line += 1
+    return table
+
+
 def dump_ast(path: str, *, include_dirs=(), defines=(), extra_args=(), lang="c", std=None) -> dict:
     clang = find_clang()
     args = [clang, "-Xclang", "-ast-dump=json", "-fsyntax-only", "-fno-color-diagnostics",

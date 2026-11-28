@@ -1,0 +1,394 @@
+{
+ "package": "crypto",
+ "files": [
+  "aes.c",
+  "base64.c",
+  "main.c",
+  "md5.c",
+  "sha256.c"
+ ],
+ "totals": {
+  "translated": 47
+ },
+ "emitted_pct": 100.0,
+ "clean_pct": 100.0,
+ "stub_reasons": [],
+ "items": [
+  {
+   "kind": "function",
+   "name": "xor_buf",
+   "file": "aes.c",
+   "line": 223,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "aes_encrypt_cbc",
+   "file": "aes.c",
+   "line": 234,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "aes_encrypt_cbc_mac",
+   "file": "aes.c",
+   "line": 257,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "aes_decrypt_cbc",
+   "file": "aes.c",
+   "line": 282,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "increment_iv",
+   "file": "aes.c",
+   "line": 308,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "aes_encrypt_ctr",
+   "file": "aes.c",
+   "line": 322,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "aes_decrypt_ctr",
+   "file": "aes.c",
+   "line": 345,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "aes_encrypt_ccm",
+   "file": "aes.c",
+   "line": 355,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "aes_decrypt_ccm",
+   "file": "aes.c",
+   "line": 418,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "ccm_prepare_first_ctr_blk",
+   "file": "aes.c",
+   "line": 486,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "ccm_prepare_first_format_blk",
+   "file": "aes.c",
+   "line": 493,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "ccm_format_assoc_data",
+   "file": "aes.c",
+   "line": 506,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "ccm_format_payload_data",
+   "file": "aes.c",
+   "line": 520,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "SubWord",
+   "file": "aes.c",
+   "line": 541,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "aes_key_setup",
+   "file": "aes.c",
+   "line": 555,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "AddRoundKey",
+   "file": "aes.c",
+   "line": 592,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "SubBytes",
+   "file": "aes.c",
+   "line": 641,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "InvSubBytes",
+   "file": "aes.c",
+   "line": 661,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "ShiftRows",
+   "file": "aes.c",
+   "line": 686,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "InvShiftRows",
+   "file": "aes.c",
+   "line": 712,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "MixColumns",
+   "file": "aes.c",
+   "line": 745,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "InvMixColumns",
+   "file": "aes.c",
+   "line": 835,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "aes_encrypt",
+   "file": "aes.c",
+   "line": 929,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "aes_decrypt",
+   "file": "aes.c",
+   "line": 1002,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "revchar",
+   "file": "base64.c",
+   "line": 21,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "base64_encode",
+   "file": "base64.c",
+   "line": 37,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "base64_decode",
+   "file": "base64.c",
+   "line": 88,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "hex",
+   "file": "main.c",
+   "line": 9,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "main",
+   "file": "main.c",
+   "line": 11,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "md5_transform",
+   "file": "md5.c",
+   "line": 35,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "md5_init",
+   "file": "md5.c",
+   "line": 124,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "md5_update",
+   "file": "md5.c",
+   "line": 134,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "md5_final",
+   "file": "md5.c",
+   "line": 149,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "sha256_transform",
+   "file": "sha256.c",
+   "line": 44,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "sha256_init",
+   "file": "sha256.c",
+   "line": 85,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "sha256_update",
+   "file": "sha256.c",
+   "line": 99,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "sha256_final",
+   "file": "sha256.c",
+   "line": 114,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "aes_sbox",
+   "file": "aes.c",
+   "line": 46,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "aes_invsbox",
+   "file": "aes.c",
+   "line": 65,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "gf_mul",
+   "file": "aes.c",
+   "line": 90,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "charset",
+   "file": "base64.c",
+   "line": 18,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "main::big",
+   "file": "main.c",
+   "line": 28,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "k",
+   "file": "sha256.c",
+   "line": 32,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "BYTE",
+   "file": "aes.h",
+   "line": 19,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "WORD",
+   "file": "aes.h",
+   "line": 20,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "anon_sha256_h_22_9",
+   "file": "sha256.h",
+   "line": 22,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "anon_md5_h_22_9",
+   "file": "md5.h",
+   "line": 22,
+   "status": "translated",
+   "reasons": []
+  }
+ ]
+}

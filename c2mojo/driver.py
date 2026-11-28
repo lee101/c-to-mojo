@@ -20,7 +20,7 @@ RUNTIME_DIR = os.path.join(os.path.dirname(__file__), "runtime")
 CRT_NAMES = {"CPtr", "COpaque", "CVaList", "addr_of", "null", "c_str", "c_bytes", "stack_slot",
              "heap_zeroed", "mem_zero", "mem_copy", "c_div", "c_rem", "c_fmod", "to_int", "post_inc",
              "post_dec", "pre_inc", "pre_dec", "c_set", "extern_global", "make_argv", "argc", "c_exit",
-             "todo", "todo_val", "cg", "decay", "CFn", "c_fill", "c_box", "c_seq", "_st", "crt_memcpy", "crt_memmove", "crt_memset", "crt_memcpy_into", "crt_memcpy_from", "const_table", "crt_memcpy_into_at", "crt_memcpy_from_at", "crt_memmove_within", "crt_memset_into", "shadow_stack", "ss_alloc", "_ss", "_sp", "external_call", "size_of", "align_of", "abort", "global_constant",
+             "todo", "todo_val", "cg", "decay", "CFn", "c_fill", "c_box", "c_seq", "_st", "crt_memcpy", "crt_memmove", "crt_memset", "crt_memcpy_into", "crt_memcpy_from", "const_table", "crt_memcpy_into_at", "crt_memcpy_from_at", "crt_memmove_within", "crt_memset_into", "va_f64", "va_arg_int", "va_arg_f64", "va_arg_ptr", "c_void", "shadow_stack", "ss_alloc", "_ss", "_sp", "external_call", "size_of", "align_of", "abort", "global_constant",
              "Pointer", "MutUntrackedOrigin"}
 
 
@@ -48,6 +48,12 @@ class Translator:
             ast = dump_ast(f, include_dirs=self.include_dirs + [os.path.dirname(f)], defines=self.defines,
                            extra_args=self.extra_args, lang=self.lang, std=self.std)
             self.asts[f] = ast
+            if '"OffsetOfExpr"' in json.dumps(ast)[:0] or any(n.get("kind") == "OffsetOfExpr" for n in walk(ast)):
+                from .clang_ast import offsetof_table
+                tbl = offsetof_table(f, include_dirs=self.include_dirs + [os.path.dirname(f)], defines=self.defines,
+                                     extra_args=self.extra_args, lang=self.lang, std=self.std)
+                for k, v in tbl.items():
+                    self.prog.offsetof_text.setdefault(k, v)
         for f, ast in self.asts.items():
             self.collect(f, ast)
         self.finish_collection()
@@ -134,7 +140,7 @@ class Translator:
                 else:
                     prog.env.enum_underlying.setdefault(under.name, "Int32")
                 return
-            if isinstance(under, T.Record) and under.name == name:
+            if isinstance(under, (T.Record, T.Enum)) and under.name == name:
                 return
             prog.env.project_typedefs.add(name)
             prog.typedef_nodes[name] = (n, f, line)
@@ -384,6 +390,7 @@ class Translator:
             if info.system and key in used:
                 prog.used_system_records.add(key)
         # incomplete records (only declared) are opaque too
+        prog.env.complete_records = set(prog.records.keys())
         reserved = _GLOBAL_NAME_CACHE.setdefault(id(prog), set())
         reserved |= CRT_NAMES
         reserved |= {i.mojo_name for i in prog.records.values()}
@@ -432,8 +439,41 @@ class Translator:
                     continue
                 if self.deref_only(body, p["id"]):
                     refs.add(i)
+            refs &= self.ref_safe_call_sites(fi.name, len(params))
             if refs:
                 fi.ref_params = refs
+
+    def ref_safe_call_sites(self, fname, nparams) -> set:
+        """Param positions where every call site passes `&local` (or `&local.field`) of a
+        local variable: such an object is unreachable from anywhere else, so turning the
+        parameter into an exclusive Mojo `mut` reference cannot create aliasing."""
+        ok = set(range(nparams))
+        for ast in self.asts.values():
+            for n in walk(ast):
+                if n.get("kind") != "CallExpr":
+                    continue
+                c = _inner(n)[0]
+                while c.get("kind") in ("ImplicitCastExpr", "ParenExpr"):
+                    c = _inner(c)[0]
+                if c.get("kind") != "DeclRefExpr" or c.get("referencedDecl", {}).get("name") != fname:
+                    continue
+                for i, a in enumerate(_inner(n)[1:]):
+                    if i not in ok:
+                        continue
+                    u = a
+                    while u.get("kind") in ("ImplicitCastExpr", "CStyleCastExpr", "ParenExpr") and _inner(u):
+                        u = _inner(u)[0]
+                    good = False
+                    if u.get("kind") == "UnaryOperator" and u.get("opcode") == "&":
+                        b = _inner(u)[0]
+                        while b.get("kind") in ("MemberExpr",) and not b.get("isArrow"):
+                            b = _inner(b)[0]
+                        if b.get("kind") == "DeclRefExpr":
+                            rd = b.get("referencedDecl", {})
+                            good = rd.get("kind") in ("VarDecl", "ParmVarDecl") and rd.get("id") not in self.prog.global_by_id
+                    if not good:
+                        ok.discard(i)
+        return ok
 
     @staticmethod
     def deref_only(body, pid) -> bool:
@@ -579,7 +619,8 @@ class Translator:
             else:
                 ps.append(f"{nm}: {mt}")
         if isinstance(ft, T.Func) and ft.variadic:
-            raise Unsupported("variadic function definition")
+            fl.variadic_slots = fl.fresh("_va")
+            ps.append(f"{fl.variadic_slots}: CPtr[Int64]")
         ret = ""
         if isinstance(ft, T.Func) and not env.is_void(ft.ret):
             ret = f" -> {env.mojo(ft.ret)}"

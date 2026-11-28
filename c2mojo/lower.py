@@ -260,6 +260,8 @@ class Program:
         self.layout = Layout(self)
         self.used_system_records: set = set()
         self.used_enum_consts: set = set()
+        self.offsetof_text: dict = {}  # (file, line) -> ['type, member', ...] from `clang -E`
+        self.offsetof_seen: dict = {}
         self.fn_values: dict = {}  # globals slot -> (mojo fn name, module, thin fn type)
 
     def is_project_file(self, f: Optional[str]) -> bool:
@@ -395,6 +397,16 @@ class FuncLowerer:
         for n in walk(body):
             if n.get("kind") == "CompoundLiteralExpr":
                 self.slots["__compound_literal__"] = "slot"  # needs a shadow-stack frame
+            if n.get("kind") == "CallExpr":
+                c = strip_noops(_inner(n)[0])
+                if c.get("kind") == "ImplicitCastExpr":
+                    d = strip_noops(_inner(c)[0])
+                    if d.get("kind") == "DeclRefExpr" and d.get("referencedDecl", {}).get("kind") == "FunctionDecl":
+                        fi = self.lookup_func(d["referencedDecl"]["name"])
+                        if fi is not None:
+                            ft = self.env.resolve(fi.ctype)
+                            if isinstance(ft, T.Func) and ft.variadic and len(_inner(n)) - 1 > len(ft.params):
+                                self.slots["__va_pack__"] = "slot"
         for a in arrays:
             self.slots[a] = "array" if a in escaping else "local_array"
         for n in walk(body):
@@ -432,6 +444,10 @@ class FuncLowerer:
                     self.mutated.add(base)
             if k == "UnaryOperator" and n.get("opcode") in ("++", "--"):
                 base = self.base_decl(_inner(n)[0], through_index=True)
+                if base:
+                    self.mutated.add(base)
+            if k == "VAArgExpr":
+                base = self.base_decl(_inner(n)[0])
                 if base:
                     self.mutated.add(base)
         for d in self.addr_taken:
@@ -816,10 +832,9 @@ class FuncLowerer:
             d = strip_noops(sub)
             if d.get("kind") == "DeclRefExpr" and d.get("referencedDecl", {}).get("kind") == "FunctionDecl":
                 return self.fn_value(d["referencedDecl"]["name"], _q(n))
-            e = self.expr(sub)
-            return E(f"{self.mt(_q(n))}({e.text})", P_POST, ctype=_q(n))
+            return self.expr(sub)  # `*fp` etc. is already a CFn value
         if kind == "ToVoid":
-            return self.expr(sub)
+            return E(self.void_expr(sub), P_POST, ctype=_q(n))
         if kind == "BitCast" and self.env.is_func_pointer(_q(n)) and self.is_null(sub):
             return E(f"{self.mt(_q(n))}()", P_POST, ctype=_q(n))
         e = self.expr(sub)
@@ -975,15 +990,99 @@ class FuncLowerer:
         return f"size_of[{self.mt(t)}]()"
 
     def x_OffsetOfExpr(self, n):
-        raise Unsupported("offsetof")
+        # clang's JSON carries no components for offsetof; recover `offsetof(type, a.b[2])`
+        # from the source text and recompute it with the layout engine
+        import re as _re
+        rt = _q(n)
+        from .clang_ast import range_offsets
+        cands = []
+        ro = range_offsets(n)
+        if ro:
+            cands.append((ro[0], ro[1]))
+        b = (n.get("range") or {}).get("begin", {})
+        sp = b.get("spellingLoc")
+        if sp and "offset" in sp and sp.get("file") and self.prog.is_project_file(sp["file"]):
+            cands.append((sp["file"], sp["offset"]))
+        text, pos = None, None
+        for f, off in cands:
+            t_ = self.src.text(f) if self.src is not None else ""
+            if _re.match(r"(__builtin_)?offsetof\s*\(", t_[off:off + 40]):
+                text, pos = t_, off
+                break
+        if text is None:
+            # macro-wrapped offsetof: take it from the preprocessed source, by line and order
+            import os as _os
+            from .clang_ast import loc_of as _loc_of
+            f, line, _ = _loc_of(n, "range")
+            key = (_os.path.abspath(f) if f else "", line)
+            lst = self.prog.offsetof_text.get(key)
+            if not lst:
+                raise Unsupported("offsetof (source text unavailable)")
+            k = self.prog.offsetof_seen.get((key, id(self)), 0)
+            self.prog.offsetof_seen[(key, id(self))] = k + 1
+            text, pos = "offsetof(" + lst[min(k, len(lst) - 1)] + ")", 0
+        start = text.find("(", pos)
+        if start < 0:
+            raise Unsupported("offsetof (unparsed)")
+        depth, end = 0, -1
+        for i in range(start, min(len(text), start + 2000)):
+            depth += text[i] == "("
+            depth -= text[i] == ")"
+            if depth == 0:
+                end = i
+                break
+        if end < 0:
+            raise Unsupported("offsetof (unparsed)")
+        inner = text[start + 1:end]
+        depth, cut = 0, -1
+        for i, ch in enumerate(inner):
+            depth += ch in "([{"
+            depth -= ch in ")]}"
+            if ch == "," and depth == 0:
+                cut = i
+        if cut < 0:
+            raise Unsupported("offsetof (unparsed)")
+        tname, desig = inner[:cut].strip(), inner[cut + 1:].strip()
+        cur = T.parse(tname)
+        off = 0
+        for part in _re.findall(r"[A-Za-z_]\w*|\[\s*\d+\s*\]", desig):
+            r = self.env.resolve(cur)
+            if part.startswith("["):
+                if not isinstance(r, T.Array):
+                    raise Unsupported("offsetof index on non-array")
+                off += int(part.strip("[] ")) * self.prog.layout.size_align(r.elem)[0]
+                cur = r.elem
+                continue
+            if not isinstance(r, T.Record) or (r.kind, r.name) not in self.prog.records:
+                raise Unsupported(f"offsetof on unknown type `{tname}`")
+            info = self.prog.records[(r.kind, r.name)]
+            f = next((f for f in info.fields if f.name == part), None)
+            if f is None:
+                raise Unsupported(f"offsetof member `{part}`")
+            off += self.prog.layout.field_offset(r, part)
+            cur = f.ctype
+        return E(f"{self.mt(rt)}({off})", P_POST, ctype=rt)
 
     def x_ConditionalOperator(self, n):
         c, a, b = _inner(n)
         ce = self.cond(self.expr(c))
         t = _q(n)
+        if self.env.is_void(t):
+            ae, be = self.void_expr(a), self.void_expr(b)
+            return E(f"{ae} if {ce} else {be}", P_TERN, ctype=t)
         ae = self.typed(self.val(self.expr(a)), t)
         be = self.typed(self.val(self.expr(b)), t)
         return E(f"{ae.par(P_TERN + 1)} if {ce} else {be.par(P_TERN)}", P_TERN, ctype=t)
+
+    def void_expr(self, n) -> str:
+        """An expression evaluated for its side effects, as a Mojo expression of type None."""
+        s_ = strip_casts(n)
+        if s_.get("kind") in ("IntegerLiteral", "FloatingLiteral", "CharacterLiteral") or not self.has_side_effects(s_):
+            return "None"
+        e = self.expr(s_)
+        if s_.get("kind") == "CallExpr" and self.env.is_void(_q(s_)):
+            return e.par(P_TERN + 1)
+        return f"c_void({e.text})"
 
     def x_BinaryConditionalOperator(self, n):
         raise Unsupported("GNU `?:` operator")
@@ -1075,7 +1174,12 @@ class FuncLowerer:
             be = self.typed(self.val(self.expr(b)), _q(b))
             return E(f"c_seq({ae.text}, {be.text})", P_POST, ctype=t)
         if op in ("&&", "||"):
-            ae, be = self.cond_e(self.expr(a)), self.cond_e(self.expr(b))
+            def opnd(x):
+                e = self.cond_e(self.expr(x))
+                if self.env.is_pointer(_q(x)):
+                    return E(f"Bool({e.text})", P_POST, True, False, T.Builtin("int"))
+                return e
+            ae, be = opnd(a), opnd(b)
             p = P_AND if op == "&&" else P_OR
             word = "and" if op == "&&" else "or"
             return E(f"{ae.par(p)} {word} {be.par(p + 1)}", p, True, False, T.Builtin("int"))
@@ -1203,7 +1307,11 @@ class FuncLowerer:
             self.import_name(fi.module, fi.mojo_name)
             ftype = self.env.resolve(fi.ctype)
             if isinstance(ftype, T.Func) and ftype.variadic:
-                raise Unsupported(f"call to variadic project function `{direct}`")
+                fixed = len(ftype.params)
+                argt = [self.val(self.expr(a)).text for a in args[:fixed]]
+                argt.append(self.va_pack(args[fixed:]))
+                self.import_name(fi.module, fi.mojo_name)
+                return E(f"{fi.mojo_name}({', '.join(argt)})", P_POST, ctype=rt)
             argt = []
             params = ftype.params if isinstance(ftype, T.Func) else []
             for i, a in enumerate(args):
@@ -1219,6 +1327,29 @@ class FuncLowerer:
         fe = self.expr(callee)
         argt = [self.val(self.expr(a)).text for a in args]
         return E(f"{fe.par(P_POST)}.get()({', '.join(argt)})", P_POST, ctype=rt)
+
+    def va_pack(self, extra) -> str:
+        """Pack variadic arguments into 8-byte slots on the shadow stack."""
+        if not extra:
+            return "CPtr[Int64]()"
+        env = self.env
+        vals = []
+        for a in extra:
+            t = _q(a)
+            e = self.typed(self.val(self.expr(a)), t)
+            if env.is_func_pointer(t):
+                vals.append(f"Int64({e.par(P_POST)}.addr)")
+            elif env.is_pointer(t) or env.is_array(t):
+                vals.append(f"Int64({e.par(P_POST)}.addr())")
+            elif env.is_float(t):
+                vals.append(f"va_f64(Float64({e.text}))")
+            elif env.is_integer(t) or env.is_bool(t):
+                vals.append(f"Int64({e.text})")
+            else:
+                raise Unsupported("struct passed through `...`")
+        self.slots.setdefault("__va_pack__", "slot")  # needs a shadow-stack frame
+        n = len(vals)
+        return f"c_fill[Int64, {n}](ss_alloc[Int64](_ss, {n}), [{', '.join(vals)}])"
 
     def ffi_arg(self, a) -> str:
         t = _q(a)
@@ -1317,6 +1448,15 @@ class FuncLowerer:
     def builtin_call(self, name, args, rt) -> Optional[E]:
         if name == "__builtin_expect":
             return self.expr(args[0])
+        if name == "__builtin_va_start":
+            if not getattr(self, "variadic_slots", None):
+                raise Unsupported("va_start outside a translated variadic function")
+            ap = self.expr(args[0])
+            return E(f"c_set({ap.text}, {self.variadic_slots}.cast[Int8]())", P_POST, ctype=rt)
+        if name == "__builtin_va_end":
+            return E("None", P_ATOM, ctype=rt)
+        if name == "__builtin_va_copy":
+            return E(f"c_set({self.expr(args[0]).text}, {self.expr(args[1]).text})", P_POST, ctype=rt)
         if name in ("__builtin_unreachable", "__builtin_trap", "abort"):
             if name != "abort":
                 return E('abort("unreachable")', P_POST, ctype=rt)
@@ -1411,7 +1551,19 @@ class FuncLowerer:
         raise Unsupported("GNU statement expression")
 
     def x_VAArgExpr(self, n):
-        raise Unsupported("va_arg")
+        t = _q(n)
+        ap = self.expr(_inner(n)[0])
+        env = self.env
+        if env.is_pointer(t) and not env.is_func_pointer(t):
+            return E(f"va_arg_ptr[{env.pointee_mojo(env.pointee(t))}]({ap.text})", P_POST, ctype=t)
+        if env.is_float(t):
+            return E(f"{self.mt(t)}(va_arg_f64({ap.text}))", P_POST, ctype=t)
+        if env.is_integer(t):
+            dt = {"Int8": "int8", "UInt8": "uint8", "Int16": "int16", "UInt16": "uint16", "Int32": "int32",
+                  "UInt32": "uint32", "Int64": "int64", "UInt64": "uint64"}.get(env.mojo(env.resolve(t), alias_ok=False))
+            if dt:
+                return E(f"va_arg_int[DType.{dt}]({ap.text})", P_POST, ctype=t)
+        raise Unsupported(f"va_arg of type {t}")
 
     def x_GenericSelectionExpr(self, n):
         raise Unsupported("_Generic")

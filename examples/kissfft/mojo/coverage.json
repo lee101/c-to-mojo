@@ -1,0 +1,208 @@
+{
+ "package": "kissfft",
+ "files": [
+  "kiss_fft.c",
+  "kiss_fftr.c",
+  "main.c"
+ ],
+ "totals": {
+  "translated": 17,
+  "partial": 5
+ },
+ "emitted_pct": 100.0,
+ "clean_pct": 77.3,
+ "stub_reasons": [
+  [
+   "libc global `\u2026` resolved with dlsym at runtime",
+   5
+  ]
+ ],
+ "items": [
+  {
+   "kind": "function",
+   "name": "kf_bfly2",
+   "file": "kiss_fft.c",
+   "line": 15,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "kf_bfly4",
+   "file": "kiss_fft.c",
+   "line": 38,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "kf_bfly3",
+   "file": "kiss_fft.c",
+   "line": 86,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "kf_bfly5",
+   "file": "kiss_fft.c",
+   "line": 130,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "kf_bfly_generic",
+   "file": "kiss_fft.c",
+   "line": 192,
+   "status": "partial",
+   "reasons": [
+    "libc global `__stderrp` resolved with dlsym at runtime"
+   ]
+  },
+  {
+   "kind": "function",
+   "name": "kf_work",
+   "file": "kiss_fft.c",
+   "line": 236,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "kf_factor",
+   "file": "kiss_fft.c",
+   "line": 307,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "kiss_fft_alloc",
+   "file": "kiss_fft.c",
+   "line": 337,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "kiss_fft_stride",
+   "file": "kiss_fft.c",
+   "line": 375,
+   "status": "partial",
+   "reasons": [
+    "libc global `__stderrp` resolved with dlsym at runtime"
+   ]
+  },
+  {
+   "kind": "function",
+   "name": "kiss_fft",
+   "file": "kiss_fft.c",
+   "line": 401,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "kiss_fft_cleanup",
+   "file": "kiss_fft.c",
+   "line": 407,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "kiss_fft_next_fast_size",
+   "file": "kiss_fft.c",
+   "line": 412,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "kiss_fftr_alloc",
+   "file": "kiss_fftr.c",
+   "line": 21,
+   "status": "partial",
+   "reasons": [
+    "libc global `__stderrp` resolved with dlsym at runtime"
+   ]
+  },
+  {
+   "kind": "function",
+   "name": "kiss_fftr",
+   "file": "kiss_fftr.c",
+   "line": 63,
+   "status": "partial",
+   "reasons": [
+    "libc global `__stderrp` resolved with dlsym at runtime"
+   ]
+  },
+  {
+   "kind": "function",
+   "name": "kiss_fftri",
+   "file": "kiss_fftr.c",
+   "line": 127,
+   "status": "partial",
+   "reasons": [
+    "libc global `__stderrp` resolved with dlsym at runtime"
+   ]
+  },
+  {
+   "kind": "function",
+   "name": "main",
+   "file": "main.c",
+   "line": 8,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "kiss_fft_cfg",
+   "file": "kiss_fft.h",
+   "line": 116,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "kiss_fftr_cfg",
+   "file": "kiss_fftr.h",
+   "line": 26,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "anon_kiss_fft_h_111_9",
+   "file": "kiss_fft.h",
+   "line": 111,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "kiss_fft_state",
+   "file": "_kiss_fft_guts.h",
+   "line": 27,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "union",
+   "name": "kiss_fft_pack_align",
+   "file": "_kiss_fft_guts.h",
+   "line": 37,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "kiss_fftr_state",
+   "file": "kiss_fftr.c",
+   "line": 12,
+   "status": "translated",
+   "reasons": []
+  }
+ ]
+}

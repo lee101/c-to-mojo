@@ -1,0 +1,1097 @@
+{
+ "package": "lz4",
+ "files": [
+  "lz4.c",
+  "main.c"
+ ],
+ "totals": {
+  "translated": 132,
+  "partial": 2
+ },
+ "emitted_pct": 100.0,
+ "clean_pct": 98.5,
+ "stub_reasons": [
+  [
+   "lowered as a state machine (unstructured goto)",
+   2
+  ]
+ ],
+ "items": [
+  {
+   "kind": "function",
+   "name": "LZ4_isAligned",
+   "file": "lz4.c",
+   "line": 291,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_isLittleEndian",
+   "file": "lz4.c",
+   "line": 362,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_read16",
+   "file": "lz4.c",
+   "line": 392,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_read32",
+   "file": "lz4.c",
+   "line": 393,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_read_ARCH",
+   "file": "lz4.c",
+   "line": 394,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_write16",
+   "file": "lz4.c",
+   "line": 396,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_write32",
+   "file": "lz4.c",
+   "line": 397,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_readLE16",
+   "file": "lz4.c",
+   "line": 429,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_writeLE16",
+   "file": "lz4.c",
+   "line": 451,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_wildCopy8",
+   "file": "lz4.c",
+   "line": 464,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_memcpy_using_offset_base",
+   "file": "lz4.c",
+   "line": 495,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_wildCopy64",
+   "file": "lz4.c",
+   "line": 535,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_wildCopy32",
+   "file": "lz4.c",
+   "line": 549,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_wildCopy16",
+   "file": "lz4.c",
+   "line": 561,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_memcpy_using_offset",
+   "file": "lz4.c",
+   "line": 574,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_NbCommonBytes",
+   "file": "lz4.c",
+   "line": 618,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_count",
+   "file": "lz4.c",
+   "line": 719,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_versionNumber",
+   "file": "lz4.c",
+   "line": 788,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_versionString",
+   "file": "lz4.c",
+   "line": 789,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compressBound",
+   "file": "lz4.c",
+   "line": 790,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_sizeofState",
+   "file": "lz4.c",
+   "line": 791,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_hash4",
+   "file": "lz4.c",
+   "line": 844,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_hash5",
+   "file": "lz4.c",
+   "line": 850,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_hashPosition",
+   "file": "lz4.c",
+   "line": 862,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_clearHash",
+   "file": "lz4.c",
+   "line": 873,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_putIndexOnHash",
+   "file": "lz4.c",
+   "line": 885,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_putPositionOnHash",
+   "file": "lz4.c",
+   "line": 898,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_putPosition",
+   "file": "lz4.c",
+   "line": 908,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_getIndexOnHash",
+   "file": "lz4.c",
+   "line": 924,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_getPositionOnHash",
+   "file": "lz4.c",
+   "line": 940,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_prepareTable",
+   "file": "lz4.c",
+   "line": 951,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_match8",
+   "file": "lz4.c",
+   "line": 992,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_generic_validated",
+   "file": "lz4.c",
+   "line": 1012,
+   "status": "partial",
+   "reasons": [
+    "lowered as a state machine (unstructured goto)"
+   ]
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_resumeWithPrefix",
+   "file": "lz4.c",
+   "line": 1454,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_generic",
+   "file": "lz4.c",
+   "line": 1466,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_clampAcceleration",
+   "file": "lz4.c",
+   "line": 1520,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_largeInputTableType",
+   "file": "lz4.c",
+   "line": 1530,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_fastReset_generic",
+   "file": "lz4.c",
+   "line": 1537,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_fast_extState",
+   "file": "lz4.c",
+   "line": 1560,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_fast_extState_fastReset",
+   "file": "lz4.c",
+   "line": 1577,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_fast",
+   "file": "lz4.c",
+   "line": 1591,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_default",
+   "file": "lz4.c",
+   "line": 1610,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_destSize_extState_internal",
+   "file": "lz4.c",
+   "line": 1619,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_destSize_extState",
+   "file": "lz4.c",
+   "line": 1635,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_destSize",
+   "file": "lz4.c",
+   "line": 1644,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_createStream",
+   "file": "lz4.c",
+   "line": 1668,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_stream_t_alignment",
+   "file": "lz4.c",
+   "line": 1678,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_initStream",
+   "file": "lz4.c",
+   "line": 1688,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_resetStream",
+   "file": "lz4.c",
+   "line": 1700,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_resetStream_fast",
+   "file": "lz4.c",
+   "line": 1706,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_freeStream",
+   "file": "lz4.c",
+   "line": 1710,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_loadDict_internal",
+   "file": "lz4.c",
+   "line": 1721,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_loadDict",
+   "file": "lz4.c",
+   "line": 1784,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_loadDictSlow",
+   "file": "lz4.c",
+   "line": 1789,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_attach_dictionary",
+   "file": "lz4.c",
+   "line": 1794,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_renormDictT",
+   "file": "lz4.c",
+   "line": 1833,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_isDictSmall",
+   "file": "lz4.c",
+   "line": 1855,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_fast_continue",
+   "file": "lz4.c",
+   "line": 1866,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_forceExtDict",
+   "file": "lz4.c",
+   "line": 1950,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_saveDict",
+   "file": "lz4.c",
+   "line": 1977,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "read_long_length_no_check",
+   "file": "lz4.c",
+   "line": 2017,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_unsafe_generic",
+   "file": "lz4.c",
+   "line": 2035,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "read_variable_length",
+   "file": "lz4.c",
+   "line": 2144,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_copyMatchExact",
+   "file": "lz4.c",
+   "line": 2179,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_copyExtDictMatch",
+   "file": "lz4.c",
+   "line": 2204,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_generic",
+   "file": "lz4.c",
+   "line": 2226,
+   "status": "partial",
+   "reasons": [
+    "lowered as a state machine (unstructured goto)"
+   ]
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_safe",
+   "file": "lz4.c",
+   "line": 2609,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_safe_partial",
+   "file": "lz4.c",
+   "line": 2618,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_fast",
+   "file": "lz4.c",
+   "line": 2628,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_safe_withPrefix64k",
+   "file": "lz4.c",
+   "line": 2639,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_safe_partial_withPrefix64k",
+   "file": "lz4.c",
+   "line": 2648,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_fast_withPrefix64k",
+   "file": "lz4.c",
+   "line": 2658,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_safe_withSmallPrefix",
+   "file": "lz4.c",
+   "line": 2666,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_safe_partial_withSmallPrefix",
+   "file": "lz4.c",
+   "line": 2676,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_safe_forceExtDict",
+   "file": "lz4.c",
+   "line": 2687,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_safe_partial_forceExtDict",
+   "file": "lz4.c",
+   "line": 2699,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_fast_extDict",
+   "file": "lz4.c",
+   "line": 2711,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_safe_doubleDict",
+   "file": "lz4.c",
+   "line": 2724,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_incomplete_withPrefix",
+   "file": "lz4.c",
+   "line": 2736,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_incomplete_extDict",
+   "file": "lz4.c",
+   "line": 2746,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_incomplete",
+   "file": "lz4.c",
+   "line": 2755,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_createStreamDecode",
+   "file": "lz4.c",
+   "line": 2775,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_freeStreamDecode",
+   "file": "lz4.c",
+   "line": 2781,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_setStreamDecode",
+   "file": "lz4.c",
+   "line": 2794,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decoderRingBufferSize",
+   "file": "lz4.c",
+   "line": 2821,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_safe_continue",
+   "file": "lz4.c",
+   "line": 2841,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_fast_continue",
+   "file": "lz4.c",
+   "line": 2881,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_safe_usingDict",
+   "file": "lz4.c",
+   "line": 2929,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_safe_partial_usingDict",
+   "file": "lz4.c",
+   "line": 2945,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_decompress_fast_usingDict",
+   "file": "lz4.c",
+   "line": 2961,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_limitedOutput",
+   "file": "lz4.c",
+   "line": 2977,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress",
+   "file": "lz4.c",
+   "line": 2981,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_limitedOutput_withState",
+   "file": "lz4.c",
+   "line": 2985,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_withState",
+   "file": "lz4.c",
+   "line": 2989,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_limitedOutput_continue",
+   "file": "lz4.c",
+   "line": 2993,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_compress_continue",
+   "file": "lz4.c",
+   "line": 2997,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_uncompress",
+   "file": "lz4.c",
+   "line": 3008,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_uncompress_unknownOutputSize",
+   "file": "lz4.c",
+   "line": 3012,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_sizeofStreamState",
+   "file": "lz4.c",
+   "line": 3019,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_resetStreamState",
+   "file": "lz4.c",
+   "line": 3021,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_create",
+   "file": "lz4.c",
+   "line": 3028,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "LZ4_slideInputBuffer",
+   "file": "lz4.c",
+   "line": 3034,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "checksum",
+   "file": "main.c",
+   "line": 7,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "main",
+   "file": "main.c",
+   "line": 9,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "LZ4_minLength",
+   "file": "lz4.c",
+   "line": 248,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "inc32table",
+   "file": "lz4.c",
+   "line": 473,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "dec64table",
+   "file": "lz4.c",
+   "line": 474,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "LZ4_64Klimit",
+   "file": "lz4.c",
+   "line": 749,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "LZ4_skipTrigger",
+   "file": "lz4.c",
+   "line": 750,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "rvl_error",
+   "file": "lz4.c",
+   "line": 2142,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "LZ4_stream_t",
+   "file": "lz4.h",
+   "line": 362,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "LZ4_streamDecode_t",
+   "file": "lz4.h",
+   "line": 503,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "LZ4_i8",
+   "file": "lz4.h",
+   "line": 771,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "LZ4_byte",
+   "file": "lz4.h",
+   "line": 772,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "LZ4_u16",
+   "file": "lz4.h",
+   "line": 773,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "LZ4_u32",
+   "file": "lz4.h",
+   "line": 774,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "BYTE",
+   "file": "lz4.c",
+   "line": 303,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "U16",
+   "file": "lz4.c",
+   "line": 304,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "U32",
+   "file": "lz4.c",
+   "line": 305,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "S32",
+   "file": "lz4.c",
+   "line": 306,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "U64",
+   "file": "lz4.c",
+   "line": 307,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "uptrval",
+   "file": "lz4.c",
+   "line": 308,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "reg_t",
+   "file": "lz4.c",
+   "line": 324,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "Rvl_t",
+   "file": "lz4.c",
+   "line": 2141,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "LZ4_stream_t_internal",
+   "file": "lz4.h",
+   "line": 789,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "union",
+   "name": "LZ4_stream_u",
+   "file": "lz4.h",
+   "line": 800,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "anon_lz4_h_828_9",
+   "file": "lz4.h",
+   "line": 828,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "union",
+   "name": "LZ4_streamDecode_u",
+   "file": "lz4.h",
+   "line": 836,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "anon_lz4_c_388_1",
+   "file": "lz4.c",
+   "line": 388,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "anon_lz4_c_389_1",
+   "file": "lz4.c",
+   "line": 389,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "anon_lz4_c_390_1",
+   "file": "lz4.c",
+   "line": 390,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "anon_lz4_c_1000_9",
+   "file": "lz4.c",
+   "line": 1000,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "union",
+   "name": "anon_lz4_c_364_11",
+   "file": "lz4.c",
+   "line": 364,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "anon_lz4_c_1681_13",
+   "file": "lz4.c",
+   "line": 1681,
+   "status": "translated",
+   "reasons": []
+  }
+ ]
+}

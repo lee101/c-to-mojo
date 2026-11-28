@@ -359,6 +359,7 @@ class TypeEnv:
     opaque_records: set = field(default_factory=set)  # record keys emitted as opaque
     project_enums: set = field(default_factory=set)
     enum_underlying: dict = field(default_factory=dict)  # enum name -> mojo int type
+    complete_records: Optional[set] = None  # keys of records with a definition (others are opaque)
 
     def resolve(self, t: CType, depth=0) -> CType:
         """Canonical type: typedefs expanded (outer level only)."""
@@ -443,7 +444,7 @@ class TypeEnv:
             return f"Array[{self.mojo(t.elem)}, {t.size}]"
         if isinstance(t, Record):
             key = (t.kind, t.name)
-            if t.name in self.opaque_records:
+            if t.name in self.opaque_records or (self.complete_records is not None and key not in self.complete_records):
                 return "COpaque"
             return self.record_names.get(key, _ident(t.name))
         if isinstance(t, Enum):

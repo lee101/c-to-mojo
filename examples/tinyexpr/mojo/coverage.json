@@ -1,0 +1,447 @@
+{
+ "package": "tinyexpr",
+ "files": [
+  "main.c",
+  "tinyexpr.c"
+ ],
+ "totals": {
+  "translated": 54
+ },
+ "emitted_pct": 100.0,
+ "clean_pct": 100.0,
+ "stub_reasons": [],
+ "items": [
+  {
+   "kind": "function",
+   "name": "main",
+   "file": "main.c",
+   "line": 5,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "new_expr",
+   "file": "tinyexpr.c",
+   "line": 98,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "new_fun",
+   "file": "tinyexpr.c",
+   "line": 114,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "te_free_parameters",
+   "file": "tinyexpr.c",
+   "line": 128,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "te_free",
+   "file": "tinyexpr.c",
+   "line": 135,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "pi",
+   "file": "tinyexpr.c",
+   "line": 141,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "e",
+   "file": "tinyexpr.c",
+   "line": 142,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "fac",
+   "file": "tinyexpr.c",
+   "line": 143,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "gcd",
+   "file": "tinyexpr.c",
+   "line": 157,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "ncr",
+   "file": "tinyexpr.c",
+   "line": 165,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "npr",
+   "file": "tinyexpr.c",
+   "line": 184,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "find_builtin",
+   "file": "tinyexpr.c",
+   "line": 224,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "find_lookup",
+   "file": "tinyexpr.c",
+   "line": 237,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "add",
+   "file": "tinyexpr.c",
+   "line": 247,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "sub",
+   "file": "tinyexpr.c",
+   "line": 248,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "mul",
+   "file": "tinyexpr.c",
+   "line": 249,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "divide",
+   "file": "tinyexpr.c",
+   "line": 250,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "negate",
+   "file": "tinyexpr.c",
+   "line": 251,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "comma",
+   "file": "tinyexpr.c",
+   "line": 252,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "greater",
+   "file": "tinyexpr.c",
+   "line": 254,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "greater_eq",
+   "file": "tinyexpr.c",
+   "line": 255,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "lower",
+   "file": "tinyexpr.c",
+   "line": 256,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "lower_eq",
+   "file": "tinyexpr.c",
+   "line": 257,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "equal",
+   "file": "tinyexpr.c",
+   "line": 258,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "not_equal",
+   "file": "tinyexpr.c",
+   "line": 259,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "logical_and",
+   "file": "tinyexpr.c",
+   "line": 260,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "logical_or",
+   "file": "tinyexpr.c",
+   "line": 261,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "logical_not",
+   "file": "tinyexpr.c",
+   "line": 262,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "logical_notnot",
+   "file": "tinyexpr.c",
+   "line": 263,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "negate_logical_not",
+   "file": "tinyexpr.c",
+   "line": 264,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "negate_logical_notnot",
+   "file": "tinyexpr.c",
+   "line": 265,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "parse_number",
+   "file": "tinyexpr.c",
+   "line": 275,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "infix",
+   "file": "tinyexpr.c",
+   "line": 352,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "match",
+   "file": "tinyexpr.c",
+   "line": 358,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "next_token",
+   "file": "tinyexpr.c",
+   "line": 364,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "base",
+   "file": "tinyexpr.c",
+   "line": 424,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "power",
+   "file": "tinyexpr.c",
+   "line": 510,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "factor",
+   "file": "tinyexpr.c",
+   "line": 595,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "operand",
+   "file": "tinyexpr.c",
+   "line": 601,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "binary",
+   "file": "tinyexpr.c",
+   "line": 606,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "te_eval",
+   "file": "tinyexpr.c",
+   "line": 634,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "optimize",
+   "file": "tinyexpr.c",
+   "line": 677,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "te_compile",
+   "file": "tinyexpr.c",
+   "line": 697,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "te_interp",
+   "file": "tinyexpr.c",
+   "line": 726,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "pn",
+   "file": "tinyexpr.c",
+   "line": 733,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "te_print",
+   "file": "tinyexpr.c",
+   "line": 756,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "functions",
+   "file": "tinyexpr.c",
+   "line": 191,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "exact_pow10",
+   "file": "tinyexpr.c",
+   "line": 270,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "power::unary",
+   "file": "tinyexpr.c",
+   "line": 512,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "union",
+   "name": "anon_tinyexpr_h_42_5",
+   "file": "tinyexpr.h",
+   "line": 40,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "te_expr",
+   "file": "tinyexpr.h",
+   "line": 40,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "te_variable",
+   "file": "tinyexpr.h",
+   "line": 59,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "union",
+   "name": "anon_tinyexpr_c_75_5",
+   "file": "tinyexpr.c",
+   "line": 71,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "state",
+   "file": "tinyexpr.c",
+   "line": 71,
+   "status": "translated",
+   "reasons": []
+  }
+ ]
+}

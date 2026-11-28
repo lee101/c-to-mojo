@@ -295,9 +295,9 @@ def c_set[T: ImplicitlyCopyable & Deinitable](mut x: T, v: T) -> T:
 @always_inline
 def extern_global[T: AnyType](name: StaticString) -> CPtr[T]:
     """Address of a libc global (`stdout` is `__stdoutp` on macOS, `stdout` on glibc)."""
-    var h = external_call["dlsym", Int](Int(-2), name.unsafe_ptr())  # RTLD_DEFAULT on macOS
+    var h = external_call["dlsym", Int](Int(-2), Int(name.unsafe_ptr()))  # RTLD_DEFAULT on macOS
     if h == 0:
-        h = external_call["dlsym", Int](Int(0), name.unsafe_ptr())  # RTLD_DEFAULT on glibc
+        h = external_call["dlsym", Int](Int(0), Int(name.unsafe_ptr()))  # RTLD_DEFAULT on glibc
     if h == 0:
         abort(String("c-to-mojo: unresolved libc global ", name))
     return CPtr[T](addr=h)
@@ -471,7 +471,7 @@ def c_box[T: Copyable & Deinitable](p: CPtr[T], var v: T) -> CPtr[T]:
 
 
 @always_inline
-def c_seq[A: AnyType, B: AnyType](a: A, var b: B) -> B:
+def c_seq[A: AnyType, B: Movable](a: A, var b: B) -> B:
     """C's comma operator `(a, b)`: evaluate `a`, then `b`, yield `b` (Mojo evaluates
     call arguments left to right)."""
     return b^
@@ -554,3 +554,45 @@ def crt_memset_into[T: AnyType](mut x: T, off: Int, c: Int32, n: UInt64) -> CPtr
     var d = Pointer(to=x).unsafe_bitcast[UInt8]().unsafe_offset(off)
     unsafe_memset(d, UInt8(c & 0xFF), Int(n))
     return CPtr[NoneType](addr=Int(d))
+
+
+# ----------------------------------------------------------------------------- varargs
+# A translated variadic C function takes its variadic arguments as a trailing
+# `CPtr[Int64]` of 8-byte slots (ints sign/zero-extended, doubles bit-cast, pointers as
+# addresses). That is exactly Apple arm64's `va_list` layout, so a `va_list` built here can
+# be passed straight to libc's vprintf/vsnprintf on macOS. (On Linux x86-64/aarch64 va_list
+# is a struct; passing one to libc is not supported there.)
+
+from std.memory import bitcast
+
+
+@always_inline
+def va_f64(x: Float64) -> Int64:
+    return bitcast[DType.int64](x)
+
+
+@always_inline
+def va_arg_int[dt: DType](mut ap: CPtr[Int8]) -> Scalar[dt]:
+    var v = ap.cast[Int64]()[]
+    ap += 8
+    return Scalar[dt](v)
+
+
+@always_inline
+def va_arg_f64(mut ap: CPtr[Int8]) -> Float64:
+    var v = ap.cast[Float64]()[]
+    ap += 8
+    return v
+
+
+@always_inline
+def va_arg_ptr[T: AnyType](mut ap: CPtr[Int8]) -> CPtr[T]:
+    var v = ap.cast[Int]()[]
+    ap += 8
+    return CPtr[T](addr=v)
+
+
+@always_inline
+def c_void[T: AnyType](x: T) -> NoneType:
+    """`(void)expr` inside an expression: evaluate for side effects, yield None."""
+    return None

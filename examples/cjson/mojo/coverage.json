@@ -1,0 +1,1015 @@
+{
+ "package": "cjson",
+ "files": [
+  "cJSON.c",
+  "main.c"
+ ],
+ "totals": {
+  "translated": 125
+ },
+ "emitted_pct": 100.0,
+ "clean_pct": 100.0,
+ "stub_reasons": [],
+ "items": [
+  {
+   "kind": "function",
+   "name": "cJSON_GetErrorPtr",
+   "file": "cJSON.c",
+   "line": 94,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_GetStringValue",
+   "file": "cJSON.c",
+   "line": 99,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_GetNumberValue",
+   "file": "cJSON.c",
+   "line": 109,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_Version",
+   "file": "cJSON.c",
+   "line": 124,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "case_insensitive_strcmp",
+   "file": "cJSON.c",
+   "line": 133,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_strdup",
+   "file": "cJSON.c",
+   "line": 188,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_InitHooks",
+   "file": "cJSON.c",
+   "line": 209,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_New_Item",
+   "file": "cJSON.c",
+   "line": 241,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_Delete",
+   "file": "cJSON.c",
+   "line": 253,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "get_decimal_point",
+   "file": "cJSON.c",
+   "line": 279,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "parse_number",
+   "file": "cJSON.c",
+   "line": 307,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_SetNumberHelper",
+   "file": "cJSON.c",
+   "line": 411,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_SetValuestring",
+   "file": "cJSON.c",
+   "line": 435,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "ensure",
+   "file": "cJSON.c",
+   "line": 490,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "update_offset",
+   "file": "cJSON.c",
+   "line": 576,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "compare_double",
+   "file": "cJSON.c",
+   "line": 589,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "print_number",
+   "file": "cJSON.c",
+   "line": 596,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "parse_hex4",
+   "file": "cJSON.c",
+   "line": 666,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "utf16_literal_to_utf8",
+   "file": "cJSON.c",
+   "line": 703,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "parse_string",
+   "file": "cJSON.c",
+   "line": 824,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "print_string_ptr",
+   "file": "cJSON.c",
+   "line": 954,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "print_string",
+   "file": "cJSON.c",
+   "line": 1076,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "buffer_skip_whitespace",
+   "file": "cJSON.c",
+   "line": 1090,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "skip_utf8_bom",
+   "file": "cJSON.c",
+   "line": 1116,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_ParseWithOpts",
+   "file": "cJSON.c",
+   "line": 1131,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_ParseWithLengthOpts",
+   "file": "cJSON.c",
+   "line": 1147,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_Parse",
+   "file": "cJSON.c",
+   "line": 1227,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_ParseWithLength",
+   "file": "cJSON.c",
+   "line": 1232,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "print",
+   "file": "cJSON.c",
+   "line": 1239,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_Print",
+   "file": "cJSON.c",
+   "line": 1307,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_PrintUnformatted",
+   "file": "cJSON.c",
+   "line": 1312,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_PrintBuffered",
+   "file": "cJSON.c",
+   "line": 1317,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_PrintPreallocated",
+   "file": "cJSON.c",
+   "line": 1348,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "parse_value",
+   "file": "cJSON.c",
+   "line": 1368,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "print_value",
+   "file": "cJSON.c",
+   "line": 1423,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "parse_array",
+   "file": "cJSON.c",
+   "line": 1497,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "print_array",
+   "file": "cJSON.c",
+   "line": 1595,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "parse_object",
+   "file": "cJSON.c",
+   "line": 1662,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "print_object",
+   "file": "cJSON.c",
+   "line": 1780,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_GetArraySize",
+   "file": "cJSON.c",
+   "line": 1899,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "get_array_item",
+   "file": "cJSON.c",
+   "line": 1922,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_GetArrayItem",
+   "file": "cJSON.c",
+   "line": 1941,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "get_object_item",
+   "file": "cJSON.c",
+   "line": 1951,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_GetObjectItem",
+   "file": "cJSON.c",
+   "line": 1983,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_GetObjectItemCaseSensitive",
+   "file": "cJSON.c",
+   "line": 1988,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_HasObjectItem",
+   "file": "cJSON.c",
+   "line": 1993,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "suffix_object",
+   "file": "cJSON.c",
+   "line": 1999,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "create_reference",
+   "file": "cJSON.c",
+   "line": 2006,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "add_item_to_array",
+   "file": "cJSON.c",
+   "line": 2027,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_AddItemToArray",
+   "file": "cJSON.c",
+   "line": 2061,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cast_away_const",
+   "file": "cJSON.c",
+   "line": 2073,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "add_item_to_object",
+   "file": "cJSON.c",
+   "line": 2082,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_AddItemToObject",
+   "file": "cJSON.c",
+   "line": 2119,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_AddItemToObjectCS",
+   "file": "cJSON.c",
+   "line": 2125,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_AddItemReferenceToArray",
+   "file": "cJSON.c",
+   "line": 2130,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_AddItemReferenceToObject",
+   "file": "cJSON.c",
+   "line": 2140,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_AddNullToObject",
+   "file": "cJSON.c",
+   "line": 2150,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_AddTrueToObject",
+   "file": "cJSON.c",
+   "line": 2162,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_AddFalseToObject",
+   "file": "cJSON.c",
+   "line": 2174,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_AddBoolToObject",
+   "file": "cJSON.c",
+   "line": 2186,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_AddNumberToObject",
+   "file": "cJSON.c",
+   "line": 2198,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_AddStringToObject",
+   "file": "cJSON.c",
+   "line": 2210,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_AddRawToObject",
+   "file": "cJSON.c",
+   "line": 2222,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_AddObjectToObject",
+   "file": "cJSON.c",
+   "line": 2234,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_AddArrayToObject",
+   "file": "cJSON.c",
+   "line": 2246,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_DetachItemViaPointer",
+   "file": "cJSON.c",
+   "line": 2258,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_DetachItemFromArray",
+   "file": "cJSON.c",
+   "line": 2294,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_DeleteItemFromArray",
+   "file": "cJSON.c",
+   "line": 2304,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_DetachItemFromObject",
+   "file": "cJSON.c",
+   "line": 2309,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_DetachItemFromObjectCaseSensitive",
+   "file": "cJSON.c",
+   "line": 2316,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_DeleteItemFromObject",
+   "file": "cJSON.c",
+   "line": 2323,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_DeleteItemFromObjectCaseSensitive",
+   "file": "cJSON.c",
+   "line": 2328,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_InsertItemInArray",
+   "file": "cJSON.c",
+   "line": 2334,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_ReplaceItemViaPointer",
+   "file": "cJSON.c",
+   "line": 2368,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_ReplaceItemInArray",
+   "file": "cJSON.c",
+   "line": 2417,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "replace_item_in_object",
+   "file": "cJSON.c",
+   "line": 2427,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_ReplaceItemInObject",
+   "file": "cJSON.c",
+   "line": 2450,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_ReplaceItemInObjectCaseSensitive",
+   "file": "cJSON.c",
+   "line": 2455,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateNull",
+   "file": "cJSON.c",
+   "line": 2461,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateTrue",
+   "file": "cJSON.c",
+   "line": 2472,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateFalse",
+   "file": "cJSON.c",
+   "line": 2483,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateBool",
+   "file": "cJSON.c",
+   "line": 2494,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateNumber",
+   "file": "cJSON.c",
+   "line": 2505,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateString",
+   "file": "cJSON.c",
+   "line": 2531,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateStringReference",
+   "file": "cJSON.c",
+   "line": 2548,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateObjectReference",
+   "file": "cJSON.c",
+   "line": 2560,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateArrayReference",
+   "file": "cJSON.c",
+   "line": 2571,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateRaw",
+   "file": "cJSON.c",
+   "line": 2581,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateArray",
+   "file": "cJSON.c",
+   "line": 2598,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateObject",
+   "file": "cJSON.c",
+   "line": 2609,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateIntArray",
+   "file": "cJSON.c",
+   "line": 2621,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateFloatArray",
+   "file": "cJSON.c",
+   "line": 2661,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateDoubleArray",
+   "file": "cJSON.c",
+   "line": 2701,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_CreateStringArray",
+   "file": "cJSON.c",
+   "line": 2741,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_Duplicate",
+   "file": "cJSON.c",
+   "line": 2784,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_Duplicate_rec",
+   "file": "cJSON.c",
+   "line": 2789,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "skip_oneline_comment",
+   "file": "cJSON.c",
+   "line": 2875,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "skip_multiline_comment",
+   "file": "cJSON.c",
+   "line": 2888,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "minify_string",
+   "file": "cJSON.c",
+   "line": 2902,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_Minify",
+   "file": "cJSON.c",
+   "line": 2924,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_IsInvalid",
+   "file": "cJSON.c",
+   "line": 2972,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_IsFalse",
+   "file": "cJSON.c",
+   "line": 2982,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_IsTrue",
+   "file": "cJSON.c",
+   "line": 2992,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_IsBool",
+   "file": "cJSON.c",
+   "line": 3003,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_IsNull",
+   "file": "cJSON.c",
+   "line": 3012,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_IsNumber",
+   "file": "cJSON.c",
+   "line": 3022,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_IsString",
+   "file": "cJSON.c",
+   "line": 3032,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_IsArray",
+   "file": "cJSON.c",
+   "line": 3042,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_IsObject",
+   "file": "cJSON.c",
+   "line": 3052,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_IsRaw",
+   "file": "cJSON.c",
+   "line": 3062,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_Compare",
+   "file": "cJSON.c",
+   "line": 3072,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_malloc",
+   "file": "cJSON.c",
+   "line": 3197,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "cJSON_free",
+   "file": "cJSON.c",
+   "line": 3202,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "function",
+   "name": "main",
+   "file": "main.c",
+   "line": 6,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "global_error",
+   "file": "cJSON.c",
+   "line": 92,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "cJSON_Version::version",
+   "file": "cJSON.c",
+   "line": 126,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "global_hooks",
+   "file": "cJSON.c",
+   "line": 186,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "global",
+   "name": "print::default_buffer_size",
+   "file": "cJSON.c",
+   "line": 1241,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "typedef",
+   "name": "cJSON_bool",
+   "file": "cJSON.h",
+   "line": 132,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "cJSON",
+   "file": "cJSON.h",
+   "line": 103,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "cJSON_Hooks",
+   "file": "cJSON.h",
+   "line": 125,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "anon_cJSON_c_88_9",
+   "file": "cJSON.c",
+   "line": 88,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "internal_hooks",
+   "file": "cJSON.c",
+   "line": 156,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "anon_cJSON_c_289_9",
+   "file": "cJSON.c",
+   "line": 289,
+   "status": "translated",
+   "reasons": []
+  },
+  {
+   "kind": "struct",
+   "name": "anon_cJSON_c_478_9",
+   "file": "cJSON.c",
+   "line": 478,
+   "status": "translated",
+   "reasons": []
+  }
+ ]
+}
