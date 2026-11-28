@@ -850,9 +850,7 @@ class Translator:
                     lines.append("        return u^")
                 return "\n".join(lines), rec
             if any(f.bitfield is not None for f in info.fields):
-                rec.status = "partial"
-                rec.reasons.append("bit-fields (stored as whole fields; layout differs from C)")
-                lines.append("# TODO(c-to-mojo): bit-fields are stored as whole fields; the layout differs from C")
+                return self.emit_bitfield_record(info, rec), rec
             lines.append(f"struct {name}(ImplicitlyCopyable, Movable):")
             if not info.fields:
                 lines.append("    var _empty: UInt8")
@@ -895,6 +893,53 @@ class Translator:
             rec.status = "stubbed"
             rec.reasons = [u.reason]
             return f"# TODO(c-to-mojo): {info.kind} {info.key}: {u.reason}\nstruct {name}(ImplicitlyCopyable, Movable):\n    var _opaque: UInt8\n    def __init__(out self):\n        self._opaque = 0", rec
+
+    def emit_bitfield_record(self, info, rec):
+        """A struct with bit-fields: raw storage with C's layout; ordinary members are `ref`
+        accessors at their offsets, bit-fields are `<name>_get()` / `<name>_set(v)`."""
+        env = self.prog.env
+        r = T.Record(info.kind, info.key)
+        size, align = self.prog.layout.size_align(r)
+        st = {1: "UInt8", 2: "UInt16", 4: "UInt32", 8: "UInt64"}.get(align, "UInt64")
+        cnt = max(1, size // max(1, align))
+        name = info.mojo_name
+        L = [f"struct {name}(ImplicitlyCopyable, Movable):",
+             f'    """C struct with bit-fields ({size} bytes, C layout)."""',
+             f"    var _storage: Array[{st}, {cnt}]", "",
+             "    def __init__(out self):", f"        self._storage = Array[{st}, {cnt}](fill=0)", "",
+             "    def __init__(out self, *, copy: Self):", "        self._storage = copy._storage.copy()"]
+        for f, byte, bit, unit in self.prog.layout.field_positions(r):
+            mt = env.mojo(f.ctype)
+            if f.bitfield is None:
+                L += ["", "    @always_inline", f"    def {f.mojo_name}(ref self) -> ref[self._storage] {mt}:",
+                      f"        return Pointer(to=self._storage).unsafe_bitcast[UInt8]().unsafe_offset({byte}).unsafe_bitcast[{mt}]()[]"]
+                continue
+            ut = {1: "UInt8", 2: "UInt16", 4: "UInt32", 8: "UInt64"}[unit]
+            w = f.bitfield
+            mask = (1 << w) - 1
+            signed = env.is_signed(f.ctype)
+            L += ["", "    @always_inline", f"    def {f.mojo_name}_get(self) -> {mt}:",
+                  f"        var u = Pointer(to=self._storage).unsafe_bitcast[UInt8]().unsafe_offset({byte}).unsafe_bitcast[{ut}]()[]",
+                  f"        var v = (u >> {bit}) & {mask}"]
+            if signed and env.mojo(f.ctype) != "Bool":
+                L.append(f"        return {mt}(Int64(v << {64 - w} if False else v) << {64 - w} >> {64 - w}) if False else {mt}((Int64(v) << {64 - w}) >> {64 - w})")
+            elif mt == "Bool":
+                L.append("        return v != 0")
+            else:
+                L.append(f"        return {mt}(v)")
+            conv = f"{ut}(Int(v))" if mt == "Bool" else f"{ut}(v)"
+            L += ["", "    @always_inline", f"    def {f.mojo_name}_set(mut self, v: {mt}):",
+                  f"        var p = Pointer(to=self._storage).unsafe_bitcast[UInt8]().unsafe_offset({byte}).unsafe_bitcast[{ut}]()",
+                  f"        p[] = (p[] & ~{ut}({mask << bit})) | (({conv} & {mask}) << {bit})"]
+        args = ", ".join(f"{f.mojo_name}: {env.mojo(f.ctype)}" for f in info.fields)
+        L += ["", "    @staticmethod", f"    def from_fields({args}) -> Self:", "        var s = Self()"]
+        for f in info.fields:
+            if f.bitfield is None:
+                L.append(f"        s.{f.mojo_name}() = {f.mojo_name}")
+            else:
+                L.append(f"        s.{f.mojo_name}_set({f.mojo_name})")
+        L.append("        return s^")
+        return "\n".join(L)
 
     def emit_globals(self):
         prog = self.prog

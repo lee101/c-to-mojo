@@ -924,6 +924,18 @@ class FuncLowerer:
                 return info, anon[0]
         return info, None
 
+    def bitfield_lvalue(self, n):
+        """(base expr text, field mojo name) if `n` is a bit-field member lvalue."""
+        m = strip_noops(n)
+        if m.get("kind") != "MemberExpr":
+            return None
+        info, f = self.member_field(m)
+        if f is None or f.bitfield is None:
+            return None
+        base = self.expr(_inner(m)[0])
+        b = f"{base.par(P_POST)}[]" if m.get("isArrow") else base.text
+        return b, f.mojo_name
+
     def is_fam(self, member) -> bool:
         _, f = self.member_field(member)
         return bool(f and f.flexible)
@@ -951,10 +963,12 @@ class FuncLowerer:
         fname = fld.mojo_name if fld is not None else (self.prog.field_names.get(n.get("referencedMemberDecl")) or ident(n.get("name") or ""))
         if not fname:
             raise Unsupported("anonymous member access")
+        bf_rec = info is not None and any(f.bitfield is not None for f in info.fields)
         if fld is not None and fld.bitfield is not None:
-            raise Unsupported("bit-field access")
-        fam = bool(fld and fld.flexible)
-        acc = f"{fname}()" if (info is not None and (info.kind == "union" or fam)) else fname
+            acc = f"{fname}_get()"  # reads; assignments are rewritten to `_set` by bitfield_store
+        else:
+            fam = bool(fld and fld.flexible)
+            acc = f"{fname}()" if (info is not None and (info.kind == "union" or fam or bf_rec)) else fname
         if n.get("isArrow"):
             d = strip_casts(base)
             if d.get("kind") == "DeclRefExpr" and d.get("referencedDecl", {}).get("id") in self.ref_params:
@@ -1461,6 +1475,8 @@ class FuncLowerer:
             if name != "abort":
                 return E('abort("unreachable")', P_POST, ctype=rt)
             return None
+        if name in ("__builtin_memcpy", "__builtin_memmove", "__builtin_memset"):
+            return self.extern_call(name[len("__builtin_"):], args, rt)
         if name.startswith("__builtin_") and name[len("__builtin_"):] in LIBC_BUILTINS:
             return self.extern_call(name[len("__builtin_"):], args, rt) if self.prog.func_decls.get(name[len("__builtin_"):]) else None
         if name in ("__builtin_huge_val", "__builtin_inf"):
@@ -1497,6 +1513,11 @@ class FuncLowerer:
                     return E(f"{self.mt(t)}()", P_POST, ctype=t)
                 v = self.init_value(items[0], f.ctype)
                 return E(f"{self.mt(t)}.from_{f.mojo_name}({v.text})", P_POST, ctype=t)
+            if any(f.bitfield is not None for f in info.fields):
+                vals = []
+                for i, f in enumerate(info.fields):
+                    vals.append(self.init_value(items[i], f.ctype).text if i < len(items) else self.zero_of(f.ctype))
+                return E(f"{self.mt(t)}.from_fields({', '.join(vals)})", P_POST, ctype=t)
             vals = []
             for i, f in enumerate(info.fields):
                 if f.bitfield is not None:
@@ -1810,6 +1831,23 @@ class FuncLowerer:
             e = self.expr(sub)
             self.emit(f"_ = {e.text}")
             return
+        if k in ("BinaryOperator", "CompoundAssignOperator", "UnaryOperator") and n.get("opcode") in (
+                "=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "|=", "^=", "++", "--"):
+            bf = self.bitfield_lvalue(_inner(n)[0])
+            if bf is not None:
+                b, fname = bf
+                ft = _q(_inner(n)[0])
+                cur = E(f"{b}.{fname}_get()", P_POST, ctype=ft)
+                if n["opcode"] == "=":
+                    v = self.typed(self.val(self.expr(_inner(n)[1])), ft)
+                elif n["opcode"] in ("++", "--"):
+                    v = E(f"{cur.text} {'+' if n['opcode'] == '++' else '-'} 1", P_ADD, ctype=ft)
+                else:
+                    v = self.compound_rhs(n, cur)
+                if self.env.is_bool(ft) and not v.is_bool:
+                    v = E(self.cond(v), P_CMP, True)
+                self.emit(f"{b}.{fname}_set({v.text})")
+                return
         if k == "BinaryOperator" and n["opcode"] == "=":
             a, b = _inner(n)
             lv = self.expr(a)

@@ -23,7 +23,7 @@ with Mojo 1.2 (default `-O3`) and run, and stdout plus the exit code must match 
 | [tinyexpr](examples/tinyexpr) | 0.8k | 54 | 100% | pass |
 | [lz4](examples/lz4) | 3.0k | 141 | 100% | pass |
 | **Lua 5.4.7** interpreter ([scripts/lua_demo.sh](scripts/lua_demo.sh)) | 30k | 1247 | 100% | **18 files of Lua's own test suite give the same result as native** (strings, math, sort, closures, coroutines, errors, goto, utf8, pack, db, ...) |
-| tests/cases (c01–c11) | | | | 11/11 pass |
+| tests/cases (c01–c12) | | | | 12/12 pass |
 
 Speed of the translated code against the original (`scripts/bench.py`, Apple M-series, best of 5; the Mojo
 times include about 10 ms of runtime start-up):
@@ -165,7 +165,10 @@ access is unsupported, so `pack` and `unpack_count` were stubbed and the runtime
 item (the runtime diff) produced a faithful hand-port, which truncates to the field widths as C does. The diff
 went green, so the change was accepted and saved as
 [`patches/bitfields/…_patch_main_output.patch`](patches/bitfields). `python3 -m c2mojo agent_demo/bitfields -o out
---patches patches/bitfields` reproduces the fixed output.
+--patches patches/bitfields` reproduced the fixed output. Since then the translator has been taught bit-fields
+(C layout in raw storage, `x_get()` / `x_set(v)` accessors, see `tests/cases/c12_bitfields.c`), so that demo now
+translates with no stubs at all and the patch is no longer needed. That is the intended
+patch-then-teach cycle.
 
 **Optimisation helpers.** `--optimize-hints` marks loops that are element-wise (`vectorize`) or reductions
 (`vectorize-reduce`; reassociation changes float results) with `# HINT(c-to-mojo/opt:…)` comments and writes
@@ -177,7 +180,7 @@ went green, so the change was accepted and saved as
 
 * The output is LP64 and target-specific, like the C it came from. It was developed on macOS arm64. Linux should
   work except for passing a `va_list` to libc.
-* No bit-field access (struct layout is approximated), no VLAs, no computed `goto` (`&&label`), no `_Generic`, no
+* No VLAs, no computed `goto` (`&&label`), no `_Generic`, no
   GNU statement expressions, no wide string literals, no `long double` beyond `double`.
 * Function pointers passed *to* C code (`qsort` comparators) rely on Mojo thin functions using the C calling
   convention.

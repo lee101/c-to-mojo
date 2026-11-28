@@ -21,7 +21,7 @@ behaviour), **shim** (`crt.mojo`), **unsupported** (stub + TODO + counted).
 | `T x[]` (flexible member) | accessor method returning `CPtr[T]` at the C offset | lowered | |
 | `struct S` | `struct S(ImplicitlyCopyable, Movable)` | direct | zero `__init__`, field-wise `__init__`, explicit copy init; C layout |
 | `union U` | `struct U` over `Array[UIntK, n]` storage + `ref` accessor per member | lowered | accessors return tracked `ref[self._storage]` |
-| bit-fields | whole fields + TODO | partial | access is stubbed |
+| bit-fields | raw storage with C's layout; `f_get()` / `f_set(v)` accessors; plain members become `ref` accessors | lowered | reads, `=`, compound assignment, `++`/`--` and initialisers |
 | `enum E { A, B = 5 }` | `comptime A: Int32 = 0` … (+ `comptime E = Int32`) | direct | |
 | `typedef T name` | `comptime name = T` | direct | anonymous `typedef struct {..} name` names the struct |
 | `FILE *` and other system types used only by pointer | `CPtr[COpaque]` | lowered | system structs used by value are translated |

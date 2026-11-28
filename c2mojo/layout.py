@@ -68,6 +68,35 @@ class Layout:
             return size, align
         return 8, 8
 
+    def field_positions(self, r: T.Record):
+        """[(FieldInfo, byte_offset, bit_offset_in_unit, unit_bytes)] for a struct, following the
+        SysV / AAPCS64 bit-field rules for the common cases (a field never straddles an
+        allocation unit of its declared type; `:0` aligns to the next unit)."""
+        info = self.prog.records.get((r.kind, r.name))
+        out = []
+        bit = 0
+        for f in info.fields:
+            fs, fa = self.size_align(f.ctype)
+            if r.kind == "union":
+                out.append((f, 0, 0, fs))
+                continue
+            if f.bitfield is None:
+                byte = ((bit + 7) // 8 + fa - 1) // fa * fa
+                out.append((f, byte, 0, fs))
+                bit = (byte + fs) * 8
+                continue
+            unit = fs * 8
+            w = f.bitfield
+            if w == 0:
+                bit = (bit + unit - 1) // unit * unit
+                continue
+            if bit // unit != (bit + w - 1) // unit:
+                bit = (bit + unit - 1) // unit * unit
+            unit_start = bit // unit * unit
+            out.append((f, unit_start // 8, bit - unit_start, fs))
+            bit += w
+        return out
+
     def field_offset(self, r: T.Record, field_name: str) -> int:
         info = self.prog.records.get((r.kind, r.name))
         if info is None or r.kind == "union":
